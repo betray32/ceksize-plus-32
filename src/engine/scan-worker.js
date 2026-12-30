@@ -28,6 +28,7 @@ function extensionId(name) {
   const dot = name.lastIndexOf('.');
   if (dot < 1 || name.length - dot > 13 || dot === name.length - 1) return 0;
   const e = name.slice(dot + 1).toLowerCase();
+  if (/\s/.test(e)) return 0;      // "Mr. Smith" has no extension
   let id = extIds.get(e);
   if (id === undefined) {
     if (extIds.size >= 65535) return 0;

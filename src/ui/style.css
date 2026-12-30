@@ -32,8 +32,10 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .icon { padding: 7px; color: var(--ink2); } .icon:hover, .plain:hover { background: var(--raised); color: var(--ink); } .icon:disabled { opacity: .35; pointer-events: none; }
 #bar #trail { flex: 1; min-width: 60px; display: flex; overflow: hidden; -webkit-app-region: drag; }
 #trail button { padding: 4px 7px; white-space: nowrap; color: var(--ink2); -webkit-app-region: no-drag; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 26px; }
+#trail button:first-child { display: flex; } #trail .pre { overflow: hidden; text-overflow: ellipsis; color: var(--ink2); font-weight: 450; flex: 0 1000 auto; min-width: 0; } #trail .own { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 #trail button:hover { background: var(--raised); color: var(--ink); }
 #trail button:last-child { color: var(--ink); font-weight: 650; flex-shrink: .3; }
+#trail button:only-child { flex-shrink: 1; }
 #trail i { color: var(--line); align-self: center; font-style: normal; flex: none; }
 input, select { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
 #search { width: 220px; } #search::placeholder { color: var(--ink2); }
@@ -53,6 +55,7 @@ h1 { font-size: 38px; line-height: 1.1; font-weight: 720; font-stretch: 118%; le
 .vol b { font-weight: 650; font-size: 15px; } .vol span { color: var(--ink2); } .vol > span { text-align: right; }
 .vol div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meter { height: 10px; border-radius: 3px; background: var(--raised); overflow: hidden; } .meter i { display: block; height: 100%; background: linear-gradient(90deg, #0a63ff, var(--accent)); border-radius: 3px; }
+.meter i.full { background: var(--danger); }
 .start-row { margin: 18px 0 26px; }
 #recent h2 { font-size: 13px; font-weight: 600; color: var(--ink2); margin-bottom: 4px; }
 #recent button { display: block; padding: 5px 8px; margin-left: -8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #recent button:hover { background: var(--raised); }
@@ -62,11 +65,11 @@ h1 { font-size: 38px; line-height: 1.1; font-weight: 720; font-stretch: 118%; le
 #summary { flex: none; display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; padding: 6px 16px 12px; }
 #total { min-width: 128px; min-height: 50px; }
 #total strong { display: block; font-size: 30px; line-height: 1.05; font-weight: 740; font-stretch: 116%; white-space: nowrap; } #total span { color: var(--ink2); white-space: nowrap; }
-#corebar { display: flex; gap: 2px; height: 22px; }
+#corebar { display: flex; gap: 2px; height: 24px; }
 #corebar button { border-radius: 3px; min-width: 3px; padding: 0; transition: opacity .15s; }
 .filtering #corebar button:not(.on), .filtering #corekey button:not(.on) { opacity: .28; }
-#corekey { display: flex; gap: 2px 4px; margin: 5px 0 0 -6px; height: 22px; overflow: hidden; flex-wrap: wrap; }
-#corekey button { display: flex; gap: 6px; align-items: center; padding: 1px 6px; white-space: nowrap; } #corekey button:hover { background: var(--raised); }
+#corekey { display: flex; gap: 2px 4px; margin: 5px 0 0 -6px; height: 24px; overflow: hidden; flex-wrap: wrap; }
+#corekey button { height: 24px; display: flex; gap: 6px; align-items: center; padding: 1px 6px; white-space: nowrap; } #corekey button:hover { background: var(--raised); }
 .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; display: inline-block; } #corekey span { color: var(--ink2); }
 #notice { margin: 0 16px 8px; padding: 6px 12px; border-radius: 8px; background: var(--raised); display: flex; gap: 10px; align-items: center; } #notice button { color: var(--accent); font-weight: 600; padding: 2px 6px; }
 
@@ -80,6 +83,9 @@ h1 { font-size: 38px; line-height: 1.1; font-weight: 720; font-stretch: 118%; le
 #views { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px; } #viewtabs { display: flex; } .gap { flex: 1; } #views select { padding: 3px 6px; background: transparent; border-color: transparent; color: var(--ink2); max-width: 170px; } #views select:hover { border-color: var(--line); } select option { background: var(--panel); color: var(--ink); }
 #stage { flex: 1; min-height: 0; position: relative; } #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #agekey { flex: none; display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 4px 12px 8px; } #agekey span { display: flex; align-items: center; gap: 5px; color: var(--ink2); }
+
+#left, #right { container-type: inline-size; } #more svg { stroke-width: 3; }
+@container (max-width: 470px) { #tabs { gap: 0; } #tabs button { padding: 5px; font-size: 12px; } #views .gap { flex: 1 0 100%; } #views select:first-of-type { margin-left: -2px; } }
 
 /* lists */
 #list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 6px; container-type: inline-size; }
@@ -98,7 +104,7 @@ h1 { font-size: 38px; line-height: 1.1; font-weight: 720; font-stretch: 118%; le
 .tw { width: 18px; height: 22px; padding: 0; flex: none; color: var(--ink2); position: relative; } .tw svg { width: 14px; height: 14px; margin: auto; transition: transform .12s; } .tw.open svg { transform: rotate(90deg); }
 .nm svg.k { width: 15px; height: 15px; flex: none; position: relative; }
 .grp { position: absolute; left: 0; right: 0; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; border-top: 1px solid var(--line); } .grp span { color: var(--ink2); font-weight: 450; }
-.note { padding: 18px 16px; color: var(--ink2); max-width: 60ch; } .note p { margin-bottom: 12px; } .bar-row { flex: none; display: flex; gap: 10px; align-items: center; padding: 4px 14px 8px; border-bottom: 1px solid var(--line); }
+.note { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; padding: 18px 24px; color: var(--ink2); } .note p { max-width: 46ch; overflow-wrap: anywhere; } .note .meter { width: 220px; } .note p { margin-bottom: 12px; } .bar-row { flex: none; display: flex; gap: 10px; align-items: center; padding: 4px 14px 8px; border-bottom: 1px solid var(--line); }
 .bars { flex: none; padding: 8px 14px 12px; display: grid; gap: 5px; border-bottom: 1px solid var(--line); } .bars div { display: grid; grid-template-columns: 120px 1fr 76px; gap: 10px; align-items: center; } .bars i { display: block; height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; } .bars span:last-child { text-align: right; font-weight: 600; }
 .sub { flex: none; padding: 8px 14px 4px; font-weight: 600; font-size: 13px; }
 

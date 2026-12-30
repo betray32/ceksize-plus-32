@@ -175,7 +175,7 @@ export function layersChart(d, W, H) {
   const { slices: s, cats, ages, dirs, names } = d, n = cats.length;
   let deep = 1;
   for (let i = 0; i < n; i++) deep = Math.max(deep, s[i * 4 + 3]);
-  const h = Math.min(150, (H - 16) / deep), X = 8, Y = 8, w = W - 16;
+  const h = Math.min(260, (H - 16) / deep), X = 8, Y = 8, w = W - 16;
   return {
     ...m, n, id: (i) => s[i * 4 + 2],
     hit(x, y) { const l = Math.floor((y - Y) / h) + 1, a = (x - X) / w; for (let i = 0; i < n; i++) { const k = i * 4; if (s[k + 3] === l && a >= s[k] && a < s[k + 1]) return i; } return -1; },

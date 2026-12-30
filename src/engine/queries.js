@@ -74,31 +74,38 @@ export function ages(store, dir, { metric = 'alloc', now = Date.now() / 1000 } =
   return { buckets: out, old: old.take().map((i) => withPath(store, i)) };
 }
 
-// "photo", "*.mp4", ">500mb", "<2gb" and any combination.
-export function parseQuery(text) {
-  const q = { words: [], ext: null, min: 0, max: Infinity };
+// "photo", "*.mp4", "*.tar.gz", "*." (no extension), ">500mb", "<2gb" and any combination.
+export function parseQuery(text, step = 1024) {
+  const q = { words: [], ext: null, ends: [], min: 0, max: Infinity };
   for (const t of text.toLowerCase().split(/\s+/).filter(Boolean)) {
     const s = /^([<>])(\d+(?:[.,]\d+)?)(b|kb|mb|gb|tb)?$/.exec(t);
-    const e = /^\*?\.([a-z0-9]+)$/.exec(t);
+    const e = /^\*\.([^*]*)$/.exec(t);
     if (s) {
-      const v = parseFloat(s[2].replace(',', '.')) * 1024 ** ['b', 'kb', 'mb', 'gb', 'tb'].indexOf(s[3] ?? 'mb');
+      const v = parseFloat(s[2].replace(',', '.')) * step ** ['b', 'kb', 'mb', 'gb', 'tb'].indexOf(s[3] ?? 'mb');
       if (s[1] === '>') q.min = v; else q.max = v;
-    } else if (e) (q.ext ??= new Set()).add(e[1]);
-    else q.words.push(t);
+    } else if (e && e[1].length <= 12 && !e[1].includes('.')) (q.ext ??= new Set()).add(e[1]);
+    else if (e) q.ends.push('.' + e[1]);
+    else if (t.replaceAll('*', '')) q.words.push(t.replaceAll('*', ''));
   }
   return q;
 }
 
-export function search(store, dir, { text, metric = 'alloc', limit = 1000 }) {
-  const q = parseQuery(text);
+export function search(store, dir, { text, metric = 'alloc', limit = 1000, step = 1024 }) {
+  const q = parseQuery(text, step);
   const w = weigher(store, metric === 'count' ? 'alloc' : metric);
   const top = heaviest(limit, w);
   const extOk = q.ext && store.exts.map((e) => q.ext.has(e));
+  const typed = q.ext || q.ends.length;
   let found = 0;
   store.walk(dir, (i) => {
     const isDir = store.flags[i] & F_DIR, v = w(i);
-    if (v < q.min || v > q.max || (extOk && (isDir || !extOk[store.ext[i]]))) return;
-    if (q.words.length) { const n = store.name(i).toLowerCase(); if (!q.words.every((x) => n.includes(x))) return; }
+    if (v < q.min || v > q.max || (typed && isDir)) return;
+    const byExt = extOk && extOk[store.ext[i]];
+    if (typed && !byExt && !q.ends.length) return;
+    if (q.words.length || (typed && !byExt)) {
+      const n = store.name(i).toLowerCase();
+      if (!q.words.every((x) => n.includes(x)) || (typed && !byExt && !q.ends.some((x) => n.endsWith(x)))) return;
+    }
     found++; top.add(i);
   });
   return { found, rows: top.take().map((i) => withPath(store, i)) };

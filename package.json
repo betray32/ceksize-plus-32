@@ -18,7 +18,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "start": "electron .",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "bench": "node scripts/bench.js",
     "dist": "electron-builder --publish never"
   },

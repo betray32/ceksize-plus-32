@@ -34,3 +34,8 @@ export function protectedReason(target, { platform = process.platform, home, env
   }
   return null;
 }
+
+// Windows shell calls drop dots and spaces at the end of a name, so "report." would act on "report".
+// Only a literal \\?\ path reaches such an item.
+export const ambiguous = (p, platform = process.platform) => platform === 'win32' && p.split(/[\\/]/).some((s) => /[. ]$/.test(s));
+export const literal = (p) => (p.startsWith('\\\\') ? '\\\\?\\UNC' + p.slice(1) : '\\\\?\\' + p);

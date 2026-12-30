@@ -67,14 +67,16 @@ const events = {
 const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
 
 async function start(root) {
+  if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   const token = S.token = {};
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
   $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
-  await host.call('scanned', root);
   controls(); tabs(); status(0); chart = null; shown = {}; ctx.clearRect(0, 0, canvas.width, canvas.height); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
   $('#busy').className = 'wait'; busy(t('scanning'), root); message(t('scanning'), true);
   try {
+    const recent = await host.call('scanned', root); if (!recent) throw new Error(t('notFolder')); cfg.recent = recent;
+    if (token !== S.token) return;
     const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
@@ -91,7 +93,7 @@ async function goHome() {
   const list = await ask('volumes');
   $('#volumes').replaceChildren(...list.map((v) => el('button', { class: 'vol', onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
-    el('div', { class: 'meter' }, Object.assign(el('i'), { style: `width:${percentWidth(1 - v.free / v.total)}` })),
+    el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
     el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) }))));
   const rec = cfg.recent.slice(0, 5);
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
@@ -113,7 +115,8 @@ async function refresh(animate) {
     const metric = cfg.metric;
     const [desc, kinds, trail] = await Promise.all([ask('describe', { id: S.focus }), ask('kinds', { id: S.focus, metric }), ask('trail', { id: S.focus })]);
     if (mine !== turn) return;
-    S.focusInfo = desc; S.kinds = kinds;
+    S.focusInfo = desc; S.kinds = kinds; if (S.only >= 0 && !kinds.cats[S.only].value) S.only = -1;
+    status();
     summary(); crumbs(trail); picked();
     await Promise.all([lists(), diagram(animate)]);
   } catch (e) { if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
@@ -124,8 +127,10 @@ function focusOn(id) {
   if (S.tab === 'results') { S.tab = 'folders'; $('#search').value = ''; tabs(); }
   refresh(true);
 }
+// The folder's own name stays readable; the path before it gives way first.
+function rootLabel(p) { const full = p.replace(/\\$/, ''), name = base(full), before = full.slice(0, full.length - name.length); return [before && el('span', { class: 'pre', textContent: before }), el('span', { class: 'own', textContent: name || full })]; }
 function crumbs(trail) {
-  const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { textContent: i ? p.name : p.name.replace(/\\$/, ''), title: p.name, onclick: () => focusOn(p.id) })]).filter(Boolean);
+  const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { title: p.name, onclick: () => focusOn(p.id) }, ...(i ? [p.name] : rootLabel(p.name)))]).filter(Boolean);
   $('#trail').replaceChildren(...parts); S.parent = trail.at(-2)?.id ?? -1; $('#up').disabled = S.parent < 0;
 }
 let counted = 0, countTurn = 0;
@@ -152,8 +157,11 @@ function summary() {
 // ---------- left pane ----------
 function tabs() {
   const list = S.resultsOf !== null && S.tab === 'results' ? ['results', ...TABS] : TABS;
-  $('#tabs').replaceChildren(...list.map((k) => el('button', { role: 'tab', textContent: t(k), 'aria-selected': String(k === S.tab), onclick: () => { S.tab = k; S.cursor = -1; if (k !== 'results') $('#search').value = ''; tabs(); lists(); } })));
+  setTabs('#tabs', list.map((k) => el('button', { role: 'tab', tabIndex: k === S.tab ? 0 : -1, textContent: t(k), 'aria-selected': String(k === S.tab), onclick: () => { S.tab = k; S.cursor = -1; if (k !== 'results') $('#search').value = ''; tabs(); lists(); } })));
 }
+// Rebuilding the tabs must not take the focus away from someone moving through them with the keyboard.
+function setTabs(id, kids) { const kept = $(id).contains(document.activeElement) && document.activeElement.matches(':focus-visible'); $(id).replaceChildren(...kids); if (kept) $(id).querySelector('[aria-selected=true]')?.focus(); }
+for (const id of ['#tabs', '#viewtabs']) $(id).addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); const b = [...$(id).children], i = b.findIndex((x) => x.ariaSelected === 'true'); b[(i + d + b.length) % b.length].click(); });
 const kindIcon = (d) => Object.assign(icon(d.link ? 'link' : d.dir ? 'reveal' : 'file', 'k'), { style: `color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` });
 let vlist = null, listTurn = 0;
 
@@ -194,7 +202,7 @@ async function lists() {
     frame('full', [['name', t('name'), 1], [m, t(m), 1], ['share', t('share')], ['files', t('files'), 1, 'c-files'], ['mtime', t('modified'), 1, 'c-date']]);
     fill(out);
   } else if (S.tab === 'largest') await flat(ask('largest', { id, metric, cat: S.only }), t('nothing'));
-  else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric }); await flat(Promise.resolve(r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
+  else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric, step: cfg.units === 'decimal' ? 1000 : 1024 }); await flat(Promise.resolve(r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
     const total = value(S.focusInfo) || 1, exts = S.kinds.exts;
     if (!exts.length) return message(t('emptyHere'));
     frame('flat', [['name', t('kinds')], ['alloc', t(cfg.metric === 'size' ? 'size' : 'alloc')], ['files', t('files')]]);
@@ -206,7 +214,7 @@ async function lists() {
     frame('flat', flatCols(), [bars, el('div', { class: 'sub', textContent: t('oldFiles') })]); fill(r.old);
   } else if (S.tab === 'empties') { if (S.scanning) return message(t('scanning'), true); await flat(ask('empties', { id }), t('noEmpties')); } else if (S.tab === 'dupes') {
     if (S.scanning) return message(t('scanning'), true);
-    if (!S.dupes) return message(t('dupesText', bytes(cfg.dupMinMb * 1048576), S.focusInfo.name), el('button', { class: 'primary', textContent: t('findDupes'), onclick: findDupes }));
+    if (!S.dupes) return message(t('dupesText', bytes(cfg.dupMinMb * 1048576), base(S.focusInfo.name)), el('button', { class: 'primary', textContent: t('findDupes'), onclick: findDupes }));
     if (S.dupes === 'busy') return message('', loader(120), el('p', { id: 'dupestage', textContent: t('dupes1') }), el('p', { id: 'dupebar', class: 'meter' }, el('i', { style: 'width:0' })), el('button', { class: 'plain', textContent: t('stop'), onclick: () => ask('stopDuplicates') }));
     if (!S.dupes.length) return message(t('noDupes'));
     const items = S.dupes.flatMap((g) => [{ group: g }, ...g.files]);
@@ -232,7 +240,7 @@ function treeRow(d) {
 function flatRow(d) {
   if (d.group) return el('div', { class: 'grp' }, el('b', { textContent: bytes(d.group.wasted) }), el('span', { textContent: t('copies', num(d.group.files.length), bytes(d.group.size)) }));
   if (d.ext) return el('div', { class: 'row', onclick: () => query('*.' + d.ext.ext) }, el('div', { class: 'nm', style: '--at:6px' }, el('i', { class: 'fill', style: `width:calc((100% - 12px) * ${d.top.toFixed(4)});color:var(--c${d.ext.cat})` }), el('i', { class: 'dot', style: `background:var(--c${d.ext.cat});margin-left:6px` }), el('b', { textContent: d.ext.ext ? '.' + d.ext.ext : t('noExt') }), el('em', { style: 'direction:ltr', textContent: t(CATEGORIES[d.ext.cat]) })), el('span', { class: 'c-size', textContent: show(d.ext.value) }), el('span', { textContent: num(d.ext.files) }));
-  const folder = d.path.slice(0, -d.name.length - 1);
+  const folder = d.path.slice(0, -d.name.length - 1).slice(S.rootPath.replace(/[\\/]$/, '').length + 1);   // from the scanned folder; the tooltip has it all
   return el('div', { class: 'row' + (S.sel.has(d.id) ? ' sel' : '') + (S.rows[S.cursor]?.id === d.id ? ' cur' : ''), role: 'row', 'aria-selected': String(S.sel.has(d.id)), title: d.path }, el('div', { class: 'nm', style: 'padding-left:6px' }, kindIcon(d), el('b', { textContent: d.name }), el('em', {}, el('bdi', { textContent: folder }))), el('span', { class: 'c-size', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { textContent: date(d.mtime) }));
 }
 function pickRow(i, e) {
@@ -356,10 +364,11 @@ async function picked() {
   if (list.length > 1) return box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: t('selected', num(list.length), bytes(list.reduce((a, d) => a + d.alloc, 0))) })), ...tools);
   const d = list[0]; let p; try { [p] = await pathsOf(list); } catch { return; }
   if (mine !== S.pk) return;
-  tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => host.call('reveal', p)));
+  tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => reveal(d)));
   box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d) })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
 }
-const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(err); };
+const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(err === 'name' ? t('oddName', d.name) : err); };
+const reveal = async (d) => { const [p] = await pathsOf([d]); if (await host.call('reveal', p) === 'name') toast(t('oddName', d.name)); };
 async function preview(d) {
   if (d.dir) return; const [p] = await pathsOf([d]), url = previewUrl(p); let body;
   if (online(d)) body = el('p', { textContent: t('noPreview') });
@@ -372,13 +381,13 @@ async function preview(d) {
 }
 async function removeItems(permanent) {
   if (S.scanning || S.deleting) return;
-  let list = [...S.sel.values()].filter((d) => d.id > 0); if (!list.length) return;
+  const token = S.token; let list = [...S.sel.values()].filter((d) => d.id > 0); if (!list.length) return;
   // Something inside a selected folder goes with the folder.
   let paths = await pathsOf(list); const sep = info.platform === 'win32' ? '\\' : '/', all = new Set(paths);
   const nested = (p) => { for (let i = p.lastIndexOf(sep); i > 0; i = p.lastIndexOf(sep, i - 1)) if (all.has(p.slice(0, i))) return true; return false; };
   const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
-  const blocked = (await host.call('protected', paths)).findIndex(Boolean);
-  if (blocked >= 0) return toast(t('protected', list[blocked].name));
+  const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
+  if (blocked >= 0) return toast(t(why[blocked] === 'name' ? 'oddName' : 'protected', list[blocked].name));
   const what = list.length === 1 ? list[0].name : t('items', num(list.length)), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
   if (permanent || cfg.confirmTrash) {
     const skip = el('input', { type: 'checkbox' });
@@ -390,10 +399,11 @@ async function removeItems(permanent) {
         permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
       (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
     });
-    if (!ok) return; if (skip.checked) save({ confirmTrash: false });
+    if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
   S.deleting = true; let res;
   try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
+  if (token !== S.token) return;
   const gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
   const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
   for (const d of gone) S.sel.delete(d.id);
@@ -403,7 +413,7 @@ async function removeItems(permanent) {
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
   openMenu(e, [
-    ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), async () => host.call('reveal', (await pathsOf([d]))[0])]] : []),
+    ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)]] : []),
     ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
 }
 function openMenu(e, items) {
@@ -416,7 +426,7 @@ $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySe
 
 function dialog(cls, ...kids) { const d = $('#dialog'); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => $('#dialog').replaceChildren());
+$('#dialog').addEventListener('close', () => { if (!$('#dialog').open) $('#dialog').replaceChildren(); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- settings, export, controls ----------
@@ -443,7 +453,7 @@ async function exportPng() {
 function status(ms) {
   const s = $('#status'), parts = [];
   if (S.rootPath && S.scanning) parts.push(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('scanning') }));
-  if (S.rootPath && S.root) parts.push(el('span', { textContent: t('filesN', num(S.root.files)) }), el('span', { textContent: t('foldersN', num(S.root.dirs)) }), el('span', { textContent: bytes(S.root.alloc) + (S.scanning ? ' ' + t('live') : '') }));
+  if (S.rootPath && S.root && (S.scanning || S.focus)) parts.push(S.scanning ? '' : el('span', { textContent: base(S.rootPath) + ':' }), el('span', { textContent: t('filesN', num(S.root.files)) }), el('span', { textContent: t('foldersN', num(S.root.dirs)) }), el('span', { textContent: bytes(S.root.alloc) + (S.scanning ? ' ' + t('live') : '') }));
   if (S.rootPath && !S.scanning && S.ms) parts.push(el('span', { textContent: t('doneIn', (S.ms / 1000).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 })) }));
   s.replaceChildren(...parts);
 }
@@ -459,7 +469,7 @@ function applyConfig() {
   for (const [id, i, k] of [['up', 'up', 'up'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home');
   $('#viewtabs').ariaLabel = t('viewsLabel');
-  $('#viewtabs').replaceChildren(...VIEWS.map((v) => el('button', { role: 'tab', textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
+  setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
   const drop = (id, key, opts, label) => { const s = $(id); s.ariaLabel = label; s.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = () => { S.sort = null; save({ [key]: s.value }); applyConfig(); }; };
   drop('#colorby', 'colorBy', [['kind', t('byKind')], ['age', t('byAge')]], t('byKind')); drop('#metric', 'metric', [['alloc', t('alloc')], ['size', t('size')], ['count', t('count')]], t('measure'));
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { folderFromArgs } from '../src/main/args.js';
+import { ambiguous, literal } from '../src/main/protect.js';
 import { quickAction } from '../src/main/quick-action.js';
 
 test('folder from the command line', () => {
@@ -15,4 +16,11 @@ test('folder from the command line', () => {
 test('the Finder action quotes awkward app paths', () => {
   const w = quickAction('A & B', "/Applications/It's here.app")['document.wflow'];
   assert.ok(w.includes(`open -a '/Applications/It'\\''s here.app' &quot;$f&quot;`));
+});
+test('names the Windows shell would alter are recognised', () => {
+  for (const p of ['D:\\x\\report.', 'D:\\x\\report ', 'D:\\odd.\\file.txt']) assert.ok(ambiguous(p, 'win32'), p);
+  for (const p of ['D:\\x\\report', 'C:\\', 'D:\\x\\.git', 'D:\\a.b\\c d.txt']) assert.ok(!ambiguous(p, 'win32'), p);
+  assert.ok(!ambiguous('/x/report.', 'darwin'));
+  assert.equal(literal('D:\\x\\report.'), '\\\\?\\D:\\x\\report.');
+  assert.equal(literal('\\\\nas\\share\\a.'), '\\\\?\\UNC\\nas\\share\\a.');
 });

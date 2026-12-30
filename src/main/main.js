@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
-import { protectedReason } from './protect.js';
+import { protectedReason, ambiguous, literal } from './protect.js';
 import { folderFromArgs as parseArgs } from './args.js';
 import * as integration from './integration.js';
 
@@ -118,23 +118,26 @@ let splashed = false;
 on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
 on('settings', (patch) => { saveSettings(patch); return settings; });
 on('scanned', (root, w) => {
+  try { if (!fs.statSync(root).isDirectory()) return null; } catch { return null; }
   w.root = path.resolve(root); w.folder = root; w.win.setTitle(`${path.basename(root) || root} - CekSize+`);
   saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
+  return settings.recent;
 });
 on('home', (_, w) => { w.root = w.folder = null; w.win.setTitle('CekSize+'); });
 on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['openDirectory'] })).filePaths[0] ?? null);
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
-on('open', (p) => shell.openPath(guard(p)));
-on('reveal', (p) => shell.showItemInFolder(guard(p)));
-on('protected', (paths) => paths.map((p) => protectedReason(p, { home: app.getPath('home') })));
+on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
+on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
+on('protected', ({ paths, permanent }) => paths.map((p) => protectedReason(p, { home: app.getPath('home') }) ?? (!permanent && ambiguous(p) ? 'name' : null)));
 on('delete', async ({ paths, permanent }, w) => {
   const out = [];
   for (const raw of paths) {
     try {
-      const p = guard(raw);
+      let p = guard(raw);
       const reason = protectedReason(p, { home: app.getPath('home') });
       if (reason) throw new Error('protected');
+      if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
       if (permanent) await fs.promises.rm(p, { recursive: true, maxRetries: 2 });
       else await shell.trashItem(p);
       out.push({ ok: !fs.existsSync(p) });
