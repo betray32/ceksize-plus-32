@@ -88,7 +88,7 @@ const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%'
 async function start(root, view = null) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
-  const again = view ?? (S.rootPath === root ? S.check?.view : null); closeCheck(); S.history = null;
+  S.next = view ?? (S.rootPath === root ? S.check?.view : null) ?? null; closeCheck(); S.history = null;
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
@@ -102,7 +102,7 @@ async function start(root, view = null) {
     const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
-    busy(null); notice(); controls(); status(); await refresh(true); if (token !== S.token) return; remember(token); if (again) openCheck(again);
+    busy(null); notice(); controls(); status(); await refresh(true); if (token !== S.token) return; remember(token); if (S.next) openCheck(S.next);
   } catch (e) {
     if (token !== S.token) return;
     S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', reason(e)));
@@ -157,7 +157,7 @@ async function goHome() {
   drawRecent();
 }
 function drawRecent() {
-  const rec = cfg.recent.slice(0, 5);
+  const rec = cfg.recent.filter((r) => !vols.some((v) => bare(v.path) === bare(r))).slice(0, 5);   // the disks are in the list above
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
 let diskTurn = 0;
@@ -173,11 +173,10 @@ async function drawDisks(list, again) {
     if (bad) toast(t(verb + '_' + bad, name)); else if (verb === 'unmount') toast(t('unmounted', name));
   };
   const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
-  const mode = (v, view, art, name, tip) => el('button', { class: 'outlined ' + view, title: t(tip), 'aria-label': t(name) + ': ' + (v.name || v.path), 'data-path': view + ':' + v.path, onclick: () => start(v.path, view) }, icon(art), el('span', { textContent: t(name) }));
   $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
-    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v), mode(v, 'look', 'pulse', 'study', 'studyDisk'), mode(v, 'clean', 'spark', 'checkup', 'checkupDisk'))),
+    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v))),
     ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
   if (path) [...$('#volumes').querySelectorAll('[data-path]')].find((b) => b.dataset.path === path)?.focus();
 }
@@ -463,8 +462,15 @@ const GROUPS = { caches: 'bolt', dev: 'code', bin: 'trash', installers: 'box', d
 const amount = (d) => bytes(d.alloc);
 function openCheck(view = 'clean', open = null) {
   if (S.scanning || !S.root) return; const first = !S.check; if (first) unselect();
-  S.check = { off: new Map(), ...S.check, view, open }; for (const [id, v] of [['study', 'look'], ['check', 'clean']]) $('#' + id).setAttribute('aria-pressed', String(v === view));
+  S.check = { off: new Map(), ...S.check, view, open }; modes();
   $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').scrollTop = 0; $('#checkup').replaceChildren(waitBox(t(view === 'look' ? 'studying' : 'checking'), 140)); drawCheck(true);
+}
+// The ways of looking at what is on screen. One chosen during the scan opens when it ends.
+const MODE_BUTTONS = [['explore', null, 'reveal', 'explore', 'exploreTip'], ['study', 'look', 'pulse', 'study', 'studyTip'], ['check', 'clean', 'spark', 'checkup', 'checkupTip']];
+function modes() { const now = (S.scanning ? S.next : S.check?.view) ?? null; for (const [id, view] of MODE_BUTTONS) $('#' + id).setAttribute('aria-pressed', String(view === now)); }
+function showAs(view) {
+  if (!S.scanning) return view ? (S.check?.view === view ? undefined : openCheck(view)) : S.check && leaveCheck();
+  S.next = view; modes(); if (view) toast(t('whenDone', t(view === 'look' ? 'study' : 'checkup')));
 }
 // The whole disk is on screen, and not a folder or a part of it.
 const wholeDisk = () => { const v = S.rootPath && !S.focus && !visit && !S.partial ? diskNow() : null; return v && bare(v.path).length === bare(S.rootPath).length ? v : null; };
@@ -477,8 +483,8 @@ function remember(token) {
     return host.call('history', { root, free: v.free, total: v.total, cats: kinds.cats.map((c) => c.value) });
   })().catch(() => null);
 }
-function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); for (const id of ['study', 'check']) $('#' + id).setAttribute('aria-pressed', 'false'); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
-function leaveCheck(tab) { const from = S.check?.view === 'look' ? '#study' : '#check'; closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $(from).focus(); }
+function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); modes(); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
+function leaveCheck(tab) { closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $('#explore').focus(); }
 const whereIs = (d) => { const root = bare(S.rootPath), up = d.path.slice(0, -d.name.length - 1); return up.length > root.length && root !== '/' ? up.slice(root.length).replace(/^[\\/]/, '') : root === '/' ? up : ''; };   // nothing if it is right there
 // A ring of three parts: what can go without a thought, what to look at first, and the rest.
 function ring(r) {
@@ -521,9 +527,9 @@ async function drawCheck(first) {
 }
 function showCheck(first, held, top, ...parts) {
   const box = $('#checkup'); box.ariaLabel = t(S.check.view === 'look' ? 'study' : 'checkup'); box.classList.toggle('enter', !!first);
-  box.replaceChildren(el('div', { class: 'in' }, el('button', { class: 'plain leave', 'data-key': 'leave', onclick: () => leaveCheck() }, icon('back'), t('backToLists')), ...parts));
-  box.scrollTop = top; if (first) box.querySelector('.leave').focus({ preventScroll: true }); else if (held) box.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
-  const lost = () => { if (S.check && document.activeElement === document.body) box.querySelector('.leave')?.focus({ preventScroll: true }); };   // what had it is gone
+  box.replaceChildren(el('div', { class: 'in' }, ...parts));
+  box.scrollTop = top; if (first) box.focus({ preventScroll: true }); else if (held) box.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+  const lost = () => { if (S.check && document.activeElement === document.body) box.focus({ preventScroll: true }); };   // what had it is gone
   if ($('#dialog').open) $('#dialog').addEventListener('close', () => setTimeout(lost), { once: true }); else lost();
 }
 
@@ -1032,7 +1038,7 @@ function status(ms) {
 }
 function controls() {
   const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
-  $('#modes').hidden = !on || S.scanning; for (const [id, art, name] of [['study', 'pulse', 'study'], ['check', 'spark', 'checkup']]) { $('#' + id).replaceChildren(icon(art), el('span', { textContent: t(name) })); $('#' + id).title = t(name + 'Tip'); }
+  $('#modes').hidden = !on; for (const [id, , art, name, tip] of MODE_BUTTONS) { $('#' + id).replaceChildren(icon(art), el('span', { textContent: t(name) })); $('#' + id).title = t(tip); } modes();
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
   if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
 }
@@ -1085,7 +1091,7 @@ function applyConfig(animate = true) {
   drawRecent(); return drawDisks(vols);
 }
 $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
-for (const [id, view] of [['study', 'look'], ['check', 'clean']]) $('#' + id).onclick = () => (S.check?.view === view ? leaveCheck() : openCheck(view));
+for (const [id, view] of MODE_BUTTONS) $('#' + id).onclick = () => showAs(view);
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -1109,8 +1115,8 @@ addEventListener('keydown', async (e) => {
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
-  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || S.scanning ? undefined : $('#check').click(); }
-  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'i') { e.preventDefault(); return e.repeat || S.scanning ? undefined : $('#study').click(); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.scanning ? S.next : S.check?.view) === 'clean' ? null : 'clean'); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'i') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.scanning ? S.next : S.check?.view) === 'look' ? null : 'look'); }
   if (S.check && !(k === 'F5' || (ctrl && k.toLowerCase() === 'r'))) { if (k === 'Escape') leaveCheck(); return; }   // the lists behind it get no keys
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;

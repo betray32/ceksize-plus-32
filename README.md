@@ -20,7 +20,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 ## What it does
 
 - **Lists** folders by size, the largest files, file types, age, duplicates and empty folders.
-- **Analyzes the disk.** *Analyze*, next to each disk, gives it a score, says what to do first, and shows its file types, their age, what weighs the most, and how it has filled up since the last time.
+- **Analyzes the disk.** *Analyze* gives it a score, says what to do first, and shows its file types, their age, what weighs the most, and how it has filled up since the last time.
 - **Cleans up.** *Optimize* shows what could go: caches, leftovers of projects, the trash, installers, old downloads, old backups and big files untouched for a year. What is made again by itself is kept apart from what you should look at first, and nothing goes without asking.
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.

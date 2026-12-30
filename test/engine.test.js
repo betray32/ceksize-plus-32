@@ -63,7 +63,7 @@ test('one thread and many threads agree', async () => {
 test('excluded names are left out, and are not reported as empty folders', async () => {
   const s = (await scan(root, { exclude: ['SkipMe'] }).done).store;
   assert.equal(s.files[0], store.files[0] - 1);
-  assert.deepEqual(q.emptyFolders(s, 0).map((e) => e.name), ['empty']);
+  assert.deepEqual((await q.emptyFolders(s, 0)).map((e) => e.name), ['empty']);
 });
 
 test('squarify fills the area exactly without overlaps', () => {
