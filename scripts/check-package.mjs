@@ -7,7 +7,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 if (!process.env.ELECTRON_RUN_AS_NODE) {
-  const dist = path.resolve(process.argv[2] ?? 'dist'), mac = path.join(dist, process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'CekSize+.app', 'Contents');
+  const dist = path.resolve(process.argv[2] ?? 'dist'), folder = path.join(dist, process.arch === 'arm64' ? 'mac-arm64' : 'mac');
+  const mac = process.platform === 'darwin' && path.join(folder, fs.readdirSync(folder).find((f) => f.endsWith('.app')), 'Contents');
   const [dir, res] = process.platform === 'win32' ? [path.join(dist, 'win-unpacked'), 'resources'] : [mac, 'Resources'];
   const exe = process.platform === 'win32' ? path.join(dir, 'CekSizePlus.exe') : path.join(dir, 'MacOS', fs.readdirSync(path.join(dir, 'MacOS'))[0]);
   const r = spawnSync(exe, [import.meta.filename, path.join(dir, res, 'app.asar')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit', timeout: 90_000 });

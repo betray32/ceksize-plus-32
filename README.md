@@ -27,7 +27,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
 
-<p align="center"><img src="docs/map.png" alt="The map diagram next to the folder list" width="49%"> <img src="docs/rings-light.png" alt="The rings diagram in the light theme" width="49%"></p>
+<p align="center"><img src="docs/map.png" alt="The map diagram next to the folder list" width="49%"> <img src="docs/rings.png" alt="The rings diagram" width="49%"></p>
 
 ## Install
 

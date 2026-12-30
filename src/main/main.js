@@ -21,21 +21,22 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standar
 
 // ---------- settings ----------
 const DEFAULTS = {
-  lang: 'auto', theme: 'system', metric: 'alloc', units: 'binary', view: 'tree', colorBy: 'kind',
+  lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', colorBy: 'kind',
   threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, recent: [],
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
-const loadSettings = () => { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ } };
+const loadSettings = () => { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ } settings.theme = look(); };
 function saveSettings(patch) {
   for (const k of Object.keys(DEFAULTS)) if (k in patch) settings[k] = patch[k];
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
   applyTheme();
 }
+const look = () => (settings.theme === 'light' ? 'light' : 'dark');   // dark and electric blue, like the logo, unless light is chosen
 const chrome = () => (nativeTheme.shouldUseDarkColors ? { color: '#04062a', symbolColor: '#e9efff', height: 48 } : { color: '#f1f4ff', symbolColor: '#0a1040', height: 48 });
 function applyTheme() {
-  nativeTheme.themeSource = settings.theme;
+  nativeTheme.themeSource = look();
   for (const { win } of windows.values()) {
     win.setBackgroundColor(chrome().color);
     if (process.platform !== 'darwin') win.setTitleBarOverlay(chrome());
@@ -208,14 +209,13 @@ else {
   app.on('second-instance', (_, argv) => openFolder(folderFromArgs(argv)));
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('activate', () => { if (!windows.size) createWindow(); });
-  nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme(); });
   app.whenReady().then(() => {
     loadSettings();
     // On Windows the list is also encrypted for this user account, so opening the file does not reveal it.
     const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable();
     vault = new Vault({ file: path.join(app.getPath('userData'), 'vault.json'), hider,
       ...(sealed && { seal: (s) => safeStorage.encryptString(s).toString('base64'), unseal: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }) });
-    nativeTheme.themeSource = settings.theme;
+    nativeTheme.themeSource = look();
     protocol.handle('ceksize', serve);
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     app.setAppUserModelId('com.betray32.ceksize');

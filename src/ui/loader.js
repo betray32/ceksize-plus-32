@@ -41,9 +41,38 @@ export function seeker(size = 150) {
   return svg;
 }
 
+// The folder of the logo: cyan at the top, electric blue at the bottom.
+let paints = 0;
+function electric(svg) {
+  const id = 'electric' + ++paints, g = make('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+  g.append(make('stop', { offset: 0, 'stop-color': '#12e6ff' }), make('stop', { offset: .45, 'stop-color': '#0a9bff' }), make('stop', { offset: 1, 'stop-color': '#0a49f0' }));
+  svg.append(g); return `url(#${id})`;
+}
+
 // The vault: a folder with a padlock on it. Adding the class "open" lifts the shackle.
 export function chest(open) {
   const svg = make('svg', { viewBox: '0 0 120 100', width: 132, height: 110, class: 'chest' + (open ? ' open' : ''), 'aria-hidden': 'true' });
-  svg.append(make('path', { class: 'body', d: 'M10 18a7 7 0 0 1 7-7h26l10 11h50a7 7 0 0 1 7 7v55a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7z' }), make('path', { class: 'shackle', d: 'M49 54V44a11 11 0 0 1 22 0v10' }), make('rect', { class: 'lock', x: 42, y: 52, width: 36, height: 27, rx: 6 }), make('path', { class: 'hole', d: 'M60 62v7' }));
+  svg.append(make('path', { class: 'body', fill: electric(svg), d: 'M10 18a7 7 0 0 1 7-7h26l10 11h50a7 7 0 0 1 7 7v55a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7z' }), make('path', { class: 'shackle', d: 'M49 54V44a11 11 0 0 1 22 0v10' }), make('rect', { class: 'lock', x: 42, y: 52, width: 36, height: 27, rx: 6 }), make('path', { class: 'hole', d: 'M60 62v7' }));
+  return svg;
+}
+
+// What is about to be deleted. Adding the class "go" drops it into the bin or, when it is for good, breaks it into pieces.
+export function farewell(folder, permanent) {
+  const svg = make('svg', { viewBox: '0 0 160 132', width: 176, height: 145, class: 'farewell' + (permanent ? ' forever' : ''), 'aria-hidden': 'true' });
+  const top = permanent ? 34 : 4;
+  const shape = folder ? `M44 ${top + 6}a6 6 0 0 1 6-6h20l9 9h31a6 6 0 0 1 6 6v39a6 6 0 0 1-6 6H50a6 6 0 0 1-6-6z` : `M56 ${top + 5}a5 5 0 0 1 5-5h26l17 17v38a5 5 0 0 1-5 5H61a5 5 0 0 1-5-5z`;
+  const thing = make('g', { class: 'thing' }); thing.append(make('path', { d: shape, fill: electric(svg) }));
+  if (!folder) thing.append(make('path', { class: 'fold', d: `M87 ${top}v12a5 5 0 0 0 5 5h12` }));
+  if (!permanent) svg.append(make('path', { class: 'lid', d: 'M50 82h60M72 82v-5h16v5' }));   // behind, so it opens past the folder
+  svg.append(thing);
+  if (permanent) {
+    const bits = make('g', { class: 'bits' }), [l, r] = folder ? [44, 116] : [56, 104];
+    for (let y = top; y < top + 60; y += 8) for (let x = l; x < r; x += 8) {
+      if (y < top + 9 && (folder ? x > 72 : x > 86)) continue;   // the notch of the folder, the corner of the page
+      const far = (n) => Math.round((Math.random() - .5) * n);
+      bits.append(make('rect', { x, y, width: 7.4, height: 7.4, rx: 1.4, fill: ['#12e6ff', '#0ab8ff', '#0a86ff', '#0a5cff'][Math.min(3, Math.floor((y - top) / 15))], style: `--x:${24 + far(60)}px;--y:${-30 + far(70)}px;--r:${far(300)}deg;animation-delay:${Math.round((x - l) * 2.6 + Math.random() * 60)}ms` }));
+    }
+    svg.append(bits);
+  } else svg.append(make('path', { class: 'bin', d: 'M55 88h50l-4 36a6 6 0 0 1-6 5H65a6 6 0 0 1-6-5z' }), make('path', { class: 'ribs', d: 'M70 98l2 21M80 98v21M90 98l-2 21' }));
   return svg;
 }

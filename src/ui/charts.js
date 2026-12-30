@@ -299,15 +299,17 @@ export function treeChart({ tree, kinds }, W, H, metric) {
   const pointAt = (p, d) => { for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d <= l && l) return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * d / l, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * d / l]; d -= l; } return p.at(-1); };
   const flows = [...rootOrder.map((r) => ({ p: [...r.p].reverse(), w: r.lw, cat: r.cat })), ...traces.filter((x) => x.main).map((x) => ({ p: x.p, w: x.w, cat: x.k.cat }))].map((f, i) => ({ ...f, len: pathLength(f.p), at: (i * 0.377) % 1 }));
   return {
-    pulses(ctx, now, only) {
+    // While files are being read the light runs faster, in longer streaks.
+    pulses(ctx, now, only, reading) {
+      const speed = reading ? 380 : 120, tail = reading ? 36 : 16;
       ctx.lineCap = 'round'; ctx.globalCompositeOperation = css.dark ? 'lighter' : 'source-over';
       for (const f of flows) {
         if (only >= 0 && f.cat !== only) continue;
-        const cycle = f.len + 160, head = ((now / 1000 * 120 + f.at * cycle) % cycle);
-        for (let i = 0; i < 16; i++) {
+        const cycle = f.len + 160, head = ((now / 1000 * speed + f.at * cycle) % cycle);
+        for (let i = 0; i < tail; i++) {
           const d = head - i * 2.4; if (d < 0 || d > f.len) continue;
-          const [x, y] = pointAt(f.p, d); ctx.globalAlpha = (1 - i / 16) * 0.4; ctx.fillStyle = css.dark ? '#bdf8ff' : '#ffffff';
-          ctx.beginPath(); ctx.arc(x, y, Math.max(1.1, f.w * 0.36) * (1 - i / 24), 0, TAU); ctx.fill();
+          const [x, y] = pointAt(f.p, d); ctx.globalAlpha = (1 - i / tail) * 0.4; ctx.fillStyle = css.dark ? '#bdf8ff' : '#ffffff';
+          ctx.beginPath(); ctx.arc(x, y, Math.max(1.1, f.w * 0.36) * (1 - i / (tail * 1.5)), 0, TAU); ctx.fill();
         }
       }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';

@@ -2,7 +2,7 @@ import { CATEGORIES } from '/shared/categories.js';
 import { t, num, bytes, percent, date, setup } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
-import { loader, seeker, chest } from './loader.js';
+import { loader, seeker, chest, farewell } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
 const host = window.host;
@@ -262,7 +262,7 @@ function wire(box) {
   box.addEventListener('mousedown', (e) => { const i = at(e); if (i < 0 || S.rows[i].id === undefined) return; if (e.target.closest('[data-tw]')) return; if (e.button === 2 && S.sel.has(S.rows[i].id)) return; pickRow(i, e); });
   box.addEventListener('click', (e) => { const i = at(e); if (i >= 0 && e.target.closest('[data-tw]')) toggle(S.rows[i]); });
   box.addEventListener('dblclick', (e) => { const i = at(e); if (i >= 0 && S.rows[i].id !== undefined && !e.target.closest('[data-tw]')) activate(S.rows[i]); });
-  box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (at(e) >= 0 && S.sel.size) contextMenu(e); });
+  box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (S.sel.size && (at(e) >= 0 || e.button !== 2)) contextMenu(e); else folderMenu(e); });
 }
 const activate = (d) => (d.dir ? focusOn(d.id) : openItem(d));
 
@@ -320,7 +320,7 @@ function flow() {
     if (!chart?.pulses || calm() || !document.hasFocus() || $('#work').hidden) { flowing = false; return; }
     requestAnimationFrame(tick);
     if (anim < 1 || now - lastFlow < 30) return; lastFlow = now;
-    const r = devicePixelRatio; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(still, 0, 0); ctx.setTransform(r, 0, 0, r, 0, 0); chart.pulses(ctx, now, S.only);
+    const r = devicePixelRatio; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(still, 0, 0); ctx.setTransform(r, 0, 0, r, 0, 0); chart.pulses(ctx, now, S.only, S.scanning);
   };
   requestAnimationFrame(tick);
 }
@@ -349,7 +349,7 @@ async function pickCanvas(e) {
 }
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0) pickCanvas(e); });
 canvas.addEventListener('dblclick', async (e) => { const i = local(e); if (i >= 0 && chart.id(i) >= 0) activate(await describe(chart.id(i))); });
-canvas.addEventListener('contextmenu', async (e) => { e.preventDefault(); const at = { clientX: e.clientX, clientY: e.clientY }; if (await pickCanvas({ button: 2, ctrlKey: false, metaKey: false, clientX: e.clientX, clientY: e.clientY })) contextMenu(at); });
+canvas.addEventListener('contextmenu', async (e) => { e.preventDefault(); const at = { clientX: e.clientX, clientY: e.clientY }; if (await pickCanvas({ button: 2, ctrlKey: false, metaKey: false, clientX: e.clientX, clientY: e.clientY })) contextMenu(at); else folderMenu(at); });
 new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && diagram(false), 60); }).observe($('#stage'));
 
 function tooltip(e, title, text) {
@@ -400,9 +400,12 @@ async function removeItems(permanent) {
   if (permanent || cfg.confirmTrash) {
     const skip = el('input', { type: 'checkbox' });
     const ok = await new Promise((done) => {
-      const go = el('button', { class: permanent ? 'danger' : 'primary', textContent: t(permanent ? 'erase' : 'trash'), onclick: () => { done(true); closeDialog(); } });
-      const no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
-      dialog('', el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what) }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText', '', size) }),
+      const go = el('button', { class: permanent ? 'danger' : 'primary', textContent: t(permanent ? 'erase' : 'trash'), onclick: () => {
+        // The deletion starts now. The drawing plays meanwhile, so it costs no time.
+        done(true); go.disabled = no.disabled = skip.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
+      } });
+      const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
+      dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
         permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
       (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
@@ -424,10 +427,20 @@ function contextMenu(e) {
     ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)]] : []),
     ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], ...(vaultOk && !S.scanning && list.every((x) => x.dir && x.id > 0) ? [['vault', t('keep'), () => keepItems(list)]] : []), null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
 }
+// On an empty spot: the folder being looked at.
+function folderMenu(e) {
+  const d = S.focusInfo; if (!d || !S.rootPath) return;
+  S.sel.clear(); S.cursor = -1; selected();   // nothing else may look like the target
+  openMenu(e, [['open', t('open'), () => openItem({ ...d, id: S.focus, dir: true })], ['reveal', t('reveal'), () => reveal({ ...d, id: S.focus })],
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([{ id: S.focus }]))[0])]]);
+}
 function openMenu(e, items) {
   const m = $('#menu'); tooltip();
-  m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.hidden = false;
-  const r = m.getBoundingClientRect(); m.style.left = Math.min(e.clientX, innerWidth - r.width - 6) + 'px'; m.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + 'px'; m.querySelector('button').focus();
+  m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.style.left = m.style.top = 0; m.hidden = false;
+  // One corner is always at the cursor. Without room on one side, the menu opens towards the other.
+  const w = m.offsetWidth, h = m.offsetHeight, left = e.leftward || e.clientX + w > innerWidth, up = e.clientY + h > innerHeight;
+  m.style.left = Math.max(0, left ? e.clientX - w : e.clientX) + 'px'; m.style.top = Math.max(0, up ? e.clientY - h : e.clientY) + 'px';
+  m.style.transformOrigin = `${left ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`; m.querySelector('button').focus();
 }
 addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
 $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); e.stopPropagation(); });
@@ -504,7 +517,7 @@ async function settingsDialog() {
   const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, onchange: () => { save({ dupMinMb: Math.max(0.01, +dup.value || 1) }); if (S.tab === 'dupes') lists(); } });
   const check = (label, on, fn) => { const c = el('input', { type: 'checkbox', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check' }, c, label); };
   dialog('', el('h2', { textContent: t('settings') }), el('div', { class: 'set' },
-    t('language'), sel('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']]), t('theme'), sel('theme', [['system', t('auto')], ['dark', t('dark')], ['light', t('light')]]),
+    t('language'), sel('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']]), t('theme'), sel('theme', [['dark', t('dark')], ['light', t('light')]]),
     t('units'), sel('units', [['binary', t('binary')], ['decimal', t('decimal')]]), t('threads'), sel('threads', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, n])], true),
     el('div', {}, t('exclude'), el('small', { textContent: t('excludeHelp') })), skip, t('dupMin'), dup),
   check(t('splash'), cfg.splash, (c) => save({ splash: c.checked })),
@@ -545,7 +558,7 @@ function applyConfig() {
 }
 $('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = settingsDialog; $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
-$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right - 220, clientY: r.bottom + 6 }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
+$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
 { const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
 
