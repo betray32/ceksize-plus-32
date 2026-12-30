@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
-import { protectedReason, ambiguous, literal } from './protect.js';
+import { protectedReason, ambiguous, literal, realPlace } from './protect.js';
 import { badName } from '../shared/names.js';
 import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
@@ -156,19 +156,21 @@ on('make-folder', async ({ dir, name }) => {
   const full = path.join(where, name);
   try { await fs.promises.mkdir(full); return { path: full }; } catch (e) { return { bad: { EEXIST: 'exists', EACCES: 'denied', EPERM: 'denied', EROFS: 'denied', ENOENT: 'lost', ENAMETOOLONG: 'long' }[e.code] ?? 'failed' }; }
 });
-on('protected', ({ paths, permanent }) => paths.map((p) => protectedReason(p, { home: app.getPath('home') }) ?? (vault.holds(p) ? 'vault' : !permanent && ambiguous(p) ? 'name' : null)));
+// Both the path as it is written and where it really is.
+const forbidden = (p, known) => { const home = app.getPath('home'), real = realPlace(p, known); return protectedReason(p, { home }) ?? protectedReason(real, { home }) ?? (vault.holds(p) || vault.holds(real) ? 'vault' : null); };
+on('protected', ({ paths, permanent }) => { const known = new Map(); return paths.map((p) => forbidden(p, known) ?? (!permanent && ambiguous(p) ? 'name' : null)); });
 on('delete', async ({ paths, permanent }, w) => {
   const out = [];
   for (const raw of paths) {
+    let part = false;
     try {
       let p = guard(raw);
-      const reason = protectedReason(p, { home: app.getPath('home') });
-      if (reason || vault.holds(p)) throw new Error('protected');
+      if (forbidden(p)) throw new Error('protected');
       if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
-      if (permanent) await fs.promises.rm(p, { recursive: true, maxRetries: 2 });
+      if (permanent) { part = true; await fs.promises.rm(p, { recursive: true, maxRetries: 2 }); }
       else await shell.trashItem(p);
       out.push({ ok: !fs.existsSync(p) });
-    } catch (e) { out.push({ ok: false, error: e.message }); }
+    } catch (e) { out.push({ ok: false, part, error: e.message }); }
     if (!w.win.isDestroyed()) w.win.webContents.send('delete-progress', { done: out.length, total: paths.length });
   }
   return out;

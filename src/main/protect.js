@@ -1,5 +1,6 @@
 // Folders the app refuses to delete, whatever the user clicks. Their contents can still be deleted,
 // except for the ones that belong to the operating system.
+import fs from 'node:fs';
 import path from 'node:path';
 import { readMounts } from '../engine/mounts.js';
 
@@ -43,3 +44,11 @@ export function protectedReason(target, { platform = process.platform, home, env
 // Only a literal \\?\ path reaches such an item.
 export const ambiguous = (p, platform = process.platform) => platform === 'win32' && p.split(/[\\/]/).some((s) => /[. ]$/.test(s));
 export const literal = (p) => (p.startsWith('\\\\') ? '\\\\?\\UNC' + p.slice(1) : '\\\\?\\' + p);
+
+// Where an item really is, when the way to it goes through a link or a drive letter made with subst.
+// The last name is left alone: deleting a link does not touch what it points to.
+export function realPlace(p, known = new Map()) {
+  const dir = path.dirname(p); if (dir === p) { try { return fs.realpathSync.native(p); } catch { return p; } }
+  if (!known.has(dir)) { let real = dir; try { real = fs.realpathSync.native(dir); } catch { /* as given */ } known.set(dir, real); }
+  return path.join(known.get(dir), path.basename(p));
+}

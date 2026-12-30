@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { folderFromArgs, mentions } from '../src/main/args.js';
-import { ambiguous, literal } from '../src/main/protect.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import { ambiguous, literal, protectedReason, realPlace } from '../src/main/protect.js';
 import { badName } from '../src/shared/names.js';
 import { quickAction } from '../src/main/quick-action.js';
 
@@ -32,4 +34,15 @@ test('names a new folder cannot have', () => {
 test('a relative folder on the command line, and a program path with accents in the registry', () => {
   const here = import.meta.dirname; assert.equal(folderFromArgs(['app', path.basename(here)], path.join(here, '..'), path.join(here, '..')), here); assert.equal(folderFromArgs(['app', '.'], path.join(here, '..'), path.join(here, '..')), null);
   assert.ok(mentions('REG_SZ "C:\\Users\\Jos\ufffd \ufffdand\ufffd\\CekSizePlus.exe" "%V"', 'C:\\Users\\José Ñandú\\CekSizePlus.exe')); assert.ok(!mentions('"C:\\Users\\Ana\\CekSizePlus.exe"', 'C:\\Users\\José\\CekSizePlus.exe'));
+});
+
+test('an item is judged by where it really is, not by the link that leads to it', () => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-'))), link = path.join(dir, 'link');
+  try {
+    fs.mkdirSync(path.join(dir, 'home', 'inside'), { recursive: true }); fs.symlinkSync(path.join(dir, 'home'), link, 'junction');
+    assert.equal(realPlace(path.join(link, 'inside')), path.join(dir, 'home', 'inside'));
+    assert.equal(realPlace(link), link);   // the link itself can be deleted
+    assert.equal(protectedReason(realPlace(path.join(dir, 'link', 'inside')), { home: path.join(dir, 'home', 'inside') }), 'home');
+    assert.equal(realPlace(path.join(dir, 'gone', 'x')), path.join(dir, 'gone', 'x'));
+  } finally { fs.rmSync(dir, { recursive: true }); }
 });

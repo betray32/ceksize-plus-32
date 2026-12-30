@@ -239,7 +239,7 @@ function summary() {
 // ---------- left pane ----------
 function tabs() {
   const list = S.resultsOf !== null && S.tab === 'results' ? ['results', ...TABS] : TABS;
-  setTabs('#tabs', list.map((k) => el('button', { role: 'tab', tabIndex: k === S.tab ? 0 : -1, textContent: t(k), 'aria-selected': String(k === S.tab), onclick: () => { S.tab = k; S.cursor = -1; if (k !== 'results') $('#search').value = ''; tabs(); lists(); } })));
+  setTabs('#tabs', list.map((k) => el('button', { role: 'tab', tabIndex: k === S.tab ? 0 : -1, textContent: t(k), 'aria-selected': String(k === S.tab), onclick: () => { if (k !== S.tab) unselect(); S.tab = k; S.cursor = -1; if (k !== 'results') $('#search').value = ''; tabs(); lists(); } })));
 }
 // Rebuilding the tabs must not take the focus away from someone moving through them with the keyboard.
 function setTabs(id, kids) { const kept = $(id).contains(document.activeElement) && document.activeElement.matches(':focus-visible'); $(id).replaceChildren(...kids); if (kept) $(id).querySelector('[aria-selected=true]')?.focus(); }
@@ -332,7 +332,10 @@ function pickRow(i, e) {
   S.cursor = i; selected();
 }
 const secondary = (e) => e.button === 2 || (info.platform === 'darwin' && e.button === 0 && e.ctrlKey);   // Ctrl+click is the right button of a Mac
-const toggle = (d) => { if (!S.open.delete(d.id)) S.open.add(d.id); vlist.keep = vlist.box.scrollTop; lists(); };
+const toggle = (d) => {
+  // Closing a folder takes what was selected inside it out of sight, and out of the selection.
+  if (!S.open.delete(d.id)) S.open.add(d.id); else { const n = S.sel.size; for (let i = S.rows.findIndex((r) => r.id === d.id) + 1; i > 0 && S.rows[i]?.level > d.level; i++) S.sel.delete(S.rows[i].id); if (S.sel.size < n) selected(); }
+  vlist.keep = vlist.box.scrollTop; lists(); };
 function wire(box) {
   const at = (e) => { const i = Math.floor((e.clientY - box.getBoundingClientRect().top + box.scrollTop) / ROW); return S.rows[i] && e.offsetX <= box.clientWidth ? i : -1; };
   box.addEventListener('mousedown', (e) => { const i = at(e); if (i < 0 || S.rows[i].id === undefined) return; if (e.target.closest('[data-tw]')) return; if (secondary(e)) { if (!S.sel.has(S.rows[i].id)) pickRow(i, {}); } else pickRow(i, e); });
@@ -468,8 +471,13 @@ async function preview(d) {
   else body = el('p', { textContent: t('noPreview') });
   dialog('view', el('h2', { textContent: d.name }), body, el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('open'), onclick: () => openItem(d) }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
 }
+// One at a time, popup included: a second press of the key must not ask, or delete, twice.
+let removing = false;
 async function removeItems(permanent) {
-  if (S.scanning || S.deleting) return;
+  if (S.scanning || S.deleting || removing) return;
+  removing = true; try { await removeNow(permanent); } finally { removing = false; }
+}
+async function removeNow(permanent) {
   const token = S.token; let list = [...S.sel.values()].filter((d) => d.id > 0); if (!list.length) return;
   // Something inside a selected folder goes with the folder.
   let paths = await pathsOf(list); const sep = info.platform === 'win32' ? '\\' : '/', all = new Set(paths);
@@ -485,6 +493,7 @@ async function removeItems(permanent) {
         // The deletion starts now. The drawing plays meanwhile, so it costs no time.
         done(true); go.disabled = no.disabled = skip.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
       } });
+      go.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };   // the Enter that opened the popup, still held
       const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
       dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
@@ -493,15 +502,17 @@ async function removeItems(permanent) {
     });
     if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
+  if (token !== S.token) return;
   S.deleting = true; let res;
+  $('#status').replaceChildren(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('deletingOne', what) }));
   visitStale();
   try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
   if (token !== S.token) return;
-  const gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
+  const part = list.find((d, i) => d.dir && res[i].part), gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
   const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
   for (const d of gone) S.sel.delete(d.id);
   if (Array.isArray(S.dupes)) { const ids = new Set(gone.map((d) => d.id)); S.dupes = S.dupes.map((g) => { const files = g.files.filter((f) => !ids.has(f.id)); return { ...g, files, wasted: g.size * (files.length - 1) }; }).filter((g) => g.files.length > 1); }
-  toast(bad ? t('failed', num(bad)) : t(permanent ? 'erased' : 'trashed', what)); S.cursor = -1; status(); refresh(false);
+  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what)); S.cursor = -1; status(); refresh(false);
 }
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
@@ -829,7 +840,9 @@ function controls() {
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
   if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
 }
-function query(text) { $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
+// What was selected in another list is out of sight: it must not go with what is deleted next.
+function unselect() { if (S.sel.size) { S.sel.clear(); S.anchor = -1; selected(); } }
+function query(text) { unselect(); $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
 // The star keeps the diagram on screen as the one every folder opens with.
 function starView() {
   const on = cfg.view === cfg.defaultView, b = $('#star'); b.replaceChildren(icon('star')); b.setAttribute('aria-pressed', String(on)); b.title = b.ariaLabel = t(on ? 'isDefault' : 'makeDefault', t(cfg.view));
@@ -852,7 +865,7 @@ function applyConfig() {
 $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
-let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
+let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
 { const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
 
 addEventListener('keydown', async (e) => {
@@ -875,20 +888,20 @@ addEventListener('keydown', async (e) => {
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;
-    if (ctrl) { S.tab = TABS[k - 1]; tabs(); return lists(); }
+    if (ctrl) { if (S.tab !== TABS[k - 1]) unselect(); S.tab = TABS[k - 1]; tabs(); return lists(); }
     if (cfg.view !== VIEWS[k - 1]) { save({ view: VIEWS[k - 1] }); applyConfig(); } return;
   }
   if (ctrl && k.toLowerCase() === 'd') { e.preventDefault(); return $('#star').click(); }
   if (ctrl && k === 'Enter') { e.preventDefault(); return S.sel.size === 1 ? reveal([...S.sel.values()][0]) : undefined; }
   if (k === 'F5' || (ctrl && k.toLowerCase() === 'r')) { e.preventDefault(); if (!S.scanning) start(S.rootPath); return; }
-  if (k === 'Delete' || (info.platform === 'darwin' && ctrl && k === 'Backspace')) return removeItems(e.shiftKey);
+  if (k === 'Delete' || (info.platform === 'darwin' && ctrl && k === 'Backspace')) return e.repeat ? undefined : removeItems(e.shiftKey);
   if (k === 'Backspace') return S.parent >= 0 && focusOn(S.parent);
   if (k === 'Escape' && S.scanning) return ask('stop');
   if (k === 'Escape') { S.sel.clear(); return selected(); }
   if (e.target.closest('button') && (k === ' ' || k === 'Enter')) return;
   const d = S.rows[S.cursor];
   if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); let i = S.cursor; do i += k === 'ArrowDown' ? 1 : -1; while (S.rows[i] && S.rows[i].id === undefined); if (S.rows[i]) { pickRow(i, { shiftKey: e.shiftKey }); vlist.reveal(i); } } else if (S.tab === 'folders' && d?.dir && ((k === 'ArrowRight' && !S.open.has(d.id)) || (k === 'ArrowLeft' && S.open.has(d.id)))) toggle(d);
-  else if (k === 'Enter' && d?.id !== undefined) activate(d); else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
+  else if (k === 'Enter' && d?.id !== undefined) activate(d); else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); S.sel.clear(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
 });
 // The side buttons of the mouse.
 for (const type of ['mousedown', 'mouseup']) addEventListener(type, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); if (type === 'mouseup' && S.rootPath && !$('#dialog').open) travel(e.button === 3); });
