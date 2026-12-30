@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { handle } from '../src/engine/process.js';
+import { rows } from '../src/engine/queries.js';
+import { Store } from '../src/engine/store.js';
 import { scan } from '../src/engine/scanner.js';
 import { getLister, fsLister, agrees } from '../src/engine/listers.js';
 import { squarify, treemap, partition, bubbles, branches } from '../src/engine/layouts.js';
@@ -141,4 +144,32 @@ test('a scan set aside comes back as it was after visiting another folder', asyn
   assert.equal((await call('back')).files, 1); assert.deepEqual(await call('path', { ids: [id] }), [at('a/in')]); assert.equal(await call('back'), null);
   assert.equal(await call('locate', { path: at('a/in/gone') }), id); assert.equal(await call('locate', { path: at('b') }), 0); assert.equal(await call('locate', { path: at('a') + 'in' }), 0, 'a sibling whose name starts the same');
   await call('scan', { root: at('b'), keep: 'put' }); await call('scan', { root: at('c') }); assert.equal(await call('back'), null, 'any other scan drops it');
+});
+
+test('a folder made after the scan joins it, also inside another new one', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ceksize-made-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'a')); fs.writeFileSync(path.join(dir, 'a', 'x'), 'x');
+  const call = async (method, args) => { const r = await handle({ id: 1, method, args }); if (r.error) throw new Error(r.error); return r.result; };
+  const { root } = await call('scan', { root: dir });
+  const make = (...p) => { const full = path.join(dir, ...p); fs.mkdirSync(full); return call('made', { path: full }); };
+  const one = await make('a', 'nueva ñ'), two = await make('a', 'nueva ñ', 'dos');
+  assert.equal(two.root.dirs, root.dirs + 2); assert.equal(two.root.alloc, root.alloc);
+  assert.deepEqual(await call('path', { ids: [two.id] }), [path.join(dir, 'a', 'nueva ñ', 'dos')]);
+  assert.deepEqual((await call('rows', { id: one.id })).rows.map((r) => r.name), ['dos']);
+  assert.ok((await call('empties', { id: 0 })).some((r) => r.id === one.id));
+  assert.equal((await call('made', { path: path.join(dir, 'a') })).id, await call('locate', { path: path.join(dir, 'a') }), 'one that the scan has is not added twice');
+  assert.equal((await call('made', { path: path.join(dir, 'zz', 'y') })).id, null);
+  await call('remove', { ids: [one.id] }); assert.equal((await call('describe', { id: 0 })).dirs, root.dirs);
+});
+test('a folder made in a very long list is listed', () => {
+  const s = new Store('/r', '/'), n = 3050, names = new TextEncoder().encode('f'.repeat(n)), one = () => new Array(n).fill(1);
+  s.add({ exts: [], dirs: [0, 1, n, 0], size: one(), alloc: one(), mtime: one(), kind: new Array(n).fill(0), ext: new Array(n).fill(0), nameEnd: one().map((_, i) => i + 1), names }, [0]); s.aggregate();
+  const id = s.addDir(0, 'new'), { rows: list, total } = rows(s, 0);
+  assert.equal(list.length, 3001); assert.equal(list.at(-1).id, id); assert.equal(total, n + 1);
+});
+test('a folder made during a scan is there when it ends, once', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ceksize-made-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const job = handle({ id: 1, method: 'scan', args: { root: dir } }); fs.mkdirSync(path.join(dir, 'new'));
+  assert.equal((await handle({ id: 2, method: 'made', args: { path: path.join(dir, 'new') } })).result.id, null);
+  await job; assert.equal((await handle({ id: 3, method: 'rows', args: { id: 0 } })).result.total, 1);
 });

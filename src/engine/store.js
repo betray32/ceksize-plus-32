@@ -34,6 +34,7 @@ export class Store {
     this.extIds = new Map([['', 0]]);
     this.extCat = [OTHER];
     this.denied = 0;
+    this.extra = new Map();             // directory: ids of the folders made in it after the scan, which are not next to the others
     this.decoder = new TextDecoder();
     this.parent[0] = -1;
     this.flags[0] = F_DIR | F_SEEN;
@@ -145,7 +146,20 @@ export class Store {
   children(i) {
     const out = [];
     for (let c = this.first[i], e = c + this.count[i]; c < e; c++) if (this.live(c)) out.push(c);
+    for (const c of this.extra.get(i) ?? []) if (this.live(c)) out.push(c);
     return out;
+  }
+
+  // A new, empty folder. Only for a finished scan: while one runs, its threads hand out the ids.
+  addDir(parent, name) {
+    const id = this.n, bytes = new TextEncoder().encode(name);
+    this.reserve(id + 1); this.n = id + 1;
+    if (this.namesUsed + bytes.length > this.names.length) this.names = grow(this.names, (this.names.length + bytes.length) * 2);
+    this.names.set(bytes, this.namesUsed); this.nameAt[id] = this.namesUsed; this.nameLen[id] = bytes.length; this.namesUsed += bytes.length;
+    this.parent[id] = parent; this.first[id] = this.count[id] = 0; this.flags[id] = F_SEEN | F_DIR; this.mtime[id] = Date.now() / 1000;
+    if (this.extra.has(parent)) this.extra.get(parent).push(id); else this.extra.set(parent, [id]);
+    this.aggregate();
+    return id;
   }
 
   // Call visit(id) for everything below dir. Returning false skips a subtree.
@@ -157,6 +171,7 @@ export class Store {
         if (!this.live(c)) continue;
         if (visit(c) !== false && this.flags[c] & F_DIR) stack.push(c);
       }
+      if (this.extra.size) for (const c of this.extra.get(d) ?? []) if (this.live(c) && visit(c) !== false) stack.push(c);
     }
   }
 

@@ -9,7 +9,7 @@ export function describe(store, i) {
   return {
     id: i, name: store.name(i), dir: store.isDir(i), link: !!(store.flags[i] & F_LINK), denied: !!(store.flags[i] & F_DENIED),
     size: store.size[i], alloc: store.alloc[i], files: store.files[i], dirs: store.dirs[i], mtime: store.newest[i],
-    cat: store.cat[i], kids: store.count[i],
+    cat: store.cat[i], kids: store.count[i] + (store.extra.get(i)?.length ?? 0),
   };
 }
 
@@ -26,7 +26,10 @@ export function rows(store, dir, { sort = 'alloc', desc = true } = {}) {
     const k = store[sort === 'mtime' ? 'newest' : sort] ?? store.alloc;
     ids.sort((a, b) => (desc ? k[b] - k[a] : k[a] - k[b]) || a - b);
   }
-  return { rows: ids.slice(0, LIMIT).map((i) => describe(store, i)), total };
+  const shown = ids.slice(0, LIMIT);
+  // One made since the scan is always listed: being empty, it would be the first to be left out.
+  if (total > LIMIT) { const late = new Set(store.extra.get(dir)); for (const i of ids.slice(LIMIT)) if (late.has(i)) shown.push(i); }
+  return { rows: shown.map((i) => describe(store, i)), total };
 }
 
 // Keep the n heaviest ids seen, without sorting everything.

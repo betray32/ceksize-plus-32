@@ -8,11 +8,22 @@ import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
 import { volumes } from './volumes.js';
 
-let store = null, aside = null, running = null, dupes = null, port;
+let store = null, aside = null, running = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
 const send = (event, data) => port.postMessage({ event, ...data });
 const totals = (s) => ({ ...queries.describe(s, 0), deniedCount: s.denied });
+
+// The closest folder to a path that the scan knows, and the names still missing to reach it. Null if the path is outside.
+function find(s, path) {
+  const root = s.path(0), same = s.sep === '\\' ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
+  if (!same(path.slice(0, root.length), root) || !(root.endsWith(s.sep) || path.length === root.length || path[root.length] === s.sep)) return null;
+  const left = path.slice(root.length).split(s.sep).filter(Boolean); let id = 0;
+  while (left.length) { const next = s.children(id).find((c) => s.isDir(c) && same(s.name(c), left[0])); if (next === undefined) break; id = next; left.shift(); }
+  return { id, left };
+}
+// Adds a folder just made on the disk, unless the scan has it. Null if the scan does not know where it goes.
+function addMade(s, path) { const f = find(s, path); return !f || f.left.length > 1 ? null : f.left.length ? s.addDir(f.id, f.left[0]) : f.id; }
 
 const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v);
 
@@ -26,9 +37,9 @@ const methods = {
     if (keep !== 'hold') aside = keep === 'put' ? whole : null;
     if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
     const job = scan(root, { threads, exclude, omit, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
-    running = job; store = job.store;
+    running = job; store = job.store; made = [];
     const r = await job.done;
-    if (running === job) { running = null; store = r.store; }
+    if (running === job) { running = null; store = r.store; for (const p of made) if (fs.existsSync(p)) addMade(store, p); made = []; }
     return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native };
   },
   stop() { running?.cancel(); },
@@ -36,19 +47,15 @@ const methods = {
   // The scan set aside is current again, with the same ids. Null if there is none.
   back() {
     if (!aside) return null;
-    running?.cancel(); running = null;
+    running?.cancel(); running = null; made = [];
     if (dupes) dupes.cancelled = true;
     store = aside; aside = null;
     return totals(store);
   },
   // The id of a path, or of its closest folder that is still there.
-  locate({ path }) {
-    const s = need(), root = s.path(0), same = s.sep === '\\' ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
-    if (!same(path.slice(0, root.length), root) || !(root.endsWith(s.sep) || path.length === root.length || path[root.length] === s.sep)) return 0;
-    let id = 0;
-    for (const part of path.slice(root.length).split(s.sep).filter(Boolean)) { const next = s.children(id).find((c) => s.isDir(c) && same(s.name(c), part)); if (next === undefined) break; id = next; }
-    return id;
-  },
+  locate: ({ path }) => find(need(), path)?.id ?? 0,
+  // A folder was made on the disk. During a scan it waits until the end: `id` is null then.
+  made({ path }) { const s = need(); if (running) { made.push(path); return { id: null }; } return { id: addMade(s, path), root: totals(s) }; },
   rows: ({ id, ...o }) => queries.rows(at(id), id, o),
   describe: ({ id }) => queries.describe(at(id), id),
   trail({ id }) {

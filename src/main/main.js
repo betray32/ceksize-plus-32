@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { protectedReason, ambiguous, literal } from './protect.js';
+import { badName } from '../shared/names.js';
 import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
 import * as hider from './hide.js';
@@ -132,6 +133,12 @@ on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
 on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
+// Null when the folder was made, or why not.
+on('make-folder', async ({ dir, name }) => {
+  const where = guard(dir), bad = badName(String(name), process.platform); if (bad) return { bad };
+  const full = path.join(where, name);
+  try { await fs.promises.mkdir(full); return { path: full }; } catch (e) { return { bad: { EEXIST: 'exists', EACCES: 'denied', EPERM: 'denied', EROFS: 'denied', ENOENT: 'lost', ENAMETOOLONG: 'long' }[e.code] ?? 'failed' }; }
+});
 on('protected', ({ paths, permanent }) => paths.map((p) => protectedReason(p, { home: app.getPath('home') }) ?? (vault.holds(p) ? 'vault' : !permanent && ambiguous(p) ? 'name' : null)));
 on('delete', async ({ paths, permanent }, w) => {
   const out = [];

@@ -92,6 +92,10 @@ npm run dist       # installers for the system you are on, in dist/
 
 Built with Electron. `src/engine` scans and measures, `src/main` handles windows and system integration, and `src/ui` draws.
 
+## New folders
+
+The folder with a plus, above the list, makes a folder where you are. Right-click a folder to make one inside it, or press Ctrl+Shift+N. It shows up at once, without scanning again.
+
 ## The secret vault
 
 Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the list, where you can open, scan or take out each folder. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.

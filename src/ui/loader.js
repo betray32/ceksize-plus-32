@@ -61,6 +61,13 @@ export function chest(open) {
 // A folder inside the vault.
 export function kept() { const svg = make('svg', { viewBox: '0 0 60 48', width: 64, height: 51, 'aria-hidden': 'true' }); svg.append(make('path', { fill: electric(svg), d: 'M4 8a5 5 0 0 1 5-5h14l6 7h22a5 5 0 0 1 5 5v25a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z' })); return svg; }
 
+// A folder about to be made: an outline until it has a name (class "named"), then it fills with light.
+export function blueprint() {
+  const svg = make('svg', { viewBox: '0 0 160 124', width: 168, height: 130, class: 'blueprint', 'aria-hidden': 'true' }), d = 'M28 32a10 10 0 0 1 10-10h27l13 14h44a10 10 0 0 1 10 10v48a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z';
+  svg.append(make('path', { class: 'fill', d, fill: electric(svg) }), make('path', { class: 'edge', d, pathLength: 100 }), make('path', { class: 'plus', d: 'M80 59v24M68 71h24' }));
+  return svg;
+}
+
 // A folder coming out of the open vault.
 export function rising() {
   const svg = make('svg', { viewBox: '0 0 160 132', width: 184, height: 152, class: 'rising', 'aria-hidden': 'true' }), fill = electric(svg), g = make('g', { class: 'thing' });
