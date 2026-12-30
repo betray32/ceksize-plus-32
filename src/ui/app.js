@@ -843,7 +843,7 @@ async function settingsDialog(at) {
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
       ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
       vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['tiles', t('tilesView'), icon('tiles')], ['list', t('listView'), icon('list')]])),
-      vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'plain', textContent: t('findGo'), 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }), 'quiet')]],
+      vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'outlined', 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }, icon('scan'), t('findGo')), 'quiet')]],
     ['keys', 'keyboard', t('keys'), keyMap()],
   ];
   const show = (id, focus) => { settingsAt = id; for (const b of document.querySelectorAll('#dialog .rail [role=tab]')) { const on = b.dataset.id === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); } for (const p of document.querySelectorAll('#dialog .panel')) { p.hidden = p.id !== 'set-' + id; if (!p.hidden) p.scrollTop = 0; } };
