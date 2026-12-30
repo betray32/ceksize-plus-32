@@ -140,7 +140,7 @@ async function leaveVisit() {
   if (id) focusOn(id, true); if (from.found) query(from.found);
 }
 async function goHome() {
-  visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
+  diskAsk++; MENU.hidden = true; visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
   const list = vols = await ask('volumes'); if (!S.rootPath) drawDisks(list);
@@ -523,7 +523,9 @@ function placeMenu(e, d) {
 }
 const MENU = $('#menu'); MENU.popover = 'manual';
 // The disk being looked at, next to the path, and a menu to go to another one without passing by the start.
-let vols = [], diskWasOpen = false;
+let vols = [], diskWasOpen = false, diskAsk = 0;
+// The menu may take a moment to open. Whatever the user does meanwhile wins over it.
+for (const type of ['mousedown', 'keydown']) addEventListener(type, () => { diskAsk++; }, true);
 const bare = (p) => p.replace(/(.)[\\/]$/, '$1');
 function diskNow() {
   const fold = (p) => (info.platform === 'linux' ? p : p.toLowerCase()), root = fold(bare(S.rootPath)), sep = info.platform === 'win32' ? '\\' : '/';
@@ -532,16 +534,16 @@ function diskNow() {
 // Its name is shown only if it adds something to the path that follows.
 function diskButton() { const b = $('#disk'), v = S.rootPath ? diskNow() : null; b.title = b.ariaLabel = t('keyDisk'); b.replaceChildren(icon('disk'), ...(v?.name ? [el('span', { textContent: v.name })] : []), icon('down', 'small')); }
 async function diskMenu() {
-  if (!S.rootPath) return; const asked = ask('volumes').then((l) => { vols = l; }, () => {});
+  if (!S.rootPath) return; const mine = ++diskAsk, asked = ask('volumes').then((l) => { vols = l; }, () => {});
   await Promise.race([asked, new Promise((r) => setTimeout(r, vols.length ? 250 : 2000))]);   // a disk that is slow to answer does not hold the menu
-  if (!S.rootPath || $('#dialog').open) return;
+  if (mine !== diskAsk || !S.rootPath || $('#dialog').open) return;
   const now = diskNow(), r = $('#disk').getBoundingClientRect();
   const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : v.name }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
   openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
   $('#menu .now')?.focus();
 }
 function openMenu(e, items) {
-  const m = MENU; tooltip(); if (m.isConnected && m.matches(':popover-open')) m.hidePopover();
+  const m = MENU; diskAsk++; tooltip(); if (m.isConnected && m.matches(':popover-open')) m.hidePopover();
   ($('#dialog').open ? $('#dialog') : document.body).append(m); m.showPopover();   // above an open dialog, too
   m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.style.left = m.style.top = 0; m.hidden = false;
   // One corner is always at the cursor. Without room on one side, the menu opens towards the other.
@@ -550,9 +552,10 @@ function openMenu(e, items) {
   m.style.transformOrigin = `${left ? 'right' : 'left'} ${up ? 'bottom' : 'top'}`; m.querySelector('button').focus();
 }
 addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
-$('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); e.stopPropagation(); });
+// Keys pressed in the menu are not for the list behind it. Only the shortcuts that open something else go through, and close it.
+$('#menu').addEventListener('keydown', (e) => { if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && /^[a-z,]$/i.test(e.key))) { $('#menu').hidden = true; return; } e.stopPropagation(); const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); });
 
-function dialog(cls, ...kids) { const d = $('#dialog'); if (d.contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
+function dialog(cls, ...kids) { const d = $('#dialog'); MENU.hidden = true; if (d.contains(MENU)) document.body.append(MENU); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
 $('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
@@ -775,11 +778,13 @@ const VIEW_ART = {
 const viewArt = (v) => { const s = icon('scan', 'art'); s.setAttribute('viewBox', '0 0 48 34'); s.firstChild.setAttribute('d', VIEW_ART[v]); return s; };
 let settingsAt = 'look';
 async function settingsDialog(at) {
-  const ig = await host.call('integration'); if (at === true) settingsAt = 'keys'; else if (at !== 'again') settingsAt = 'look';
+  const ig = await host.call('integration'), d = $('#dialog');
+  if (at === 'again' ? !d.matches('.settings[open]') : d.open) return;   // closed, or something else opened, while waiting
+  if (at === true) settingsAt = 'keys'; else if (at !== 'again') settingsAt = 'look';
   // A choice among a few, all in sight. The arrows move through it, as in any group of radio buttons.
   const pick = (key, cls, options) => el('div', { class: 'pick ' + cls, role: 'radiogroup', 'aria-label': t(key) }, ...options.map(([v, label, art]) => {
     const r = el('input', { type: 'radio', name: 'set-' + key, value: String(v), checked: cfg[key] === v });
-    r.onchange = async () => { await save({ [key]: v }); applyConfig(); if (key === 'lang') { await settingsDialog('again'); $('#dialog [name=set-lang]:checked').focus(); } };
+    r.onchange = async () => { await save({ [key]: v }); applyConfig(); if (key === 'lang') { await settingsDialog('again'); $('#dialog [name=set-lang]:checked')?.focus(); } };
     return el('label', {}, r, art, el('span', { textContent: label }));
   }));
   const field = (label, help, control, cls = '') => el('div', { class: 'field-row ' + cls }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), control);
@@ -844,7 +849,7 @@ function applyConfig() {
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
   controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
 }
-$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = () => { if (!diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };

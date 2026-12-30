@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { dictionaries } from '../src/ui/i18n.js';
-import { KEYS } from '../src/ui/keys.js';
+import { KEYS, KEY_GROUPS } from '../src/ui/keys.js';
 
 test('both languages have the same keys and placeholders', () => {
   const { en, es } = dictionaries;
@@ -15,3 +15,4 @@ test('every text the page asks for exists', () => {
   for (const [, k] of src.matchAll(/\bt\('(\w+)'[),]/g)) assert.ok(k in dictionaries.en, k);
 });
 test('every shortcut has a name', () => { for (const [k] of KEYS) assert.ok(k in dictionaries.en, k); });
+test('every shortcut is in one group of the settings', () => { assert.deepEqual(KEY_GROUPS.flatMap(([, ids]) => ids).sort(), KEYS.map(([k]) => k).sort()); for (const [name] of KEY_GROUPS) assert.ok(name in dictionaries.en, name); });
