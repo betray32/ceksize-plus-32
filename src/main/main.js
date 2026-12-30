@@ -7,6 +7,7 @@ import { protectedReason, ambiguous, literal, realPlace } from './protect.js';
 import { badName } from '../shared/names.js';
 import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
+import { History } from './history.js';
 import * as hider from './hide.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
@@ -153,6 +154,8 @@ on('blocks', () => mounting.blocks());
 on('mount', (device) => mounting.mount(device));
 // Folders of the vault that can be seen are hidden first: afterwards they could not be reached.
 on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) vault.cover(list); }));
+// Only for the disk on screen. Resolves with every look at it, this one the last.
+on('history', ({ root, ...look }, w) => { if (path.resolve(String(root)) !== w.root) throw new Error('not on screen'); return new History(path.join(app.getPath('userData'), 'history.json')).add(w.root, look); });
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open-bin', () => { if (process.platform === 'win32') spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });

@@ -20,7 +20,8 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 ## What it does
 
 - **Lists** folders by size, the largest files, file types, age, duplicates and empty folders.
-- **Checks up the disk.** *Optimize*, next to each disk, shows what weighs the most and the least, and what could go: caches, leftovers of projects, the trash, installers, old downloads, old backups and big files untouched for a year. What is made again by itself is kept apart from what you should look at first, and nothing goes without asking.
+- **Analyzes the disk.** *Analyze*, next to each disk, gives it a score, says what to do first, and shows its file types, their age, what weighs the most, and how it has filled up since the last time.
+- **Cleans up.** *Optimize* shows what could go: caches, leftovers of projects, the trash, installers, old downloads, old backups and big files untouched for a year. What is made again by itself is kept apart from what you should look at first, and nothing goes without asking.
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
@@ -72,7 +73,8 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Alt+Left, Alt+Right, or the side buttons of the mouse | Back and forward between folders |
 | 1 to 6, Ctrl+1 to 6 | Change the diagram, change the list |
 | Ctrl+D | Always open with this diagram |
-| Ctrl+E | Optimize: the checkup of the folder on screen |
+| Ctrl+I | Analyze the folder on screen |
+| Ctrl+E | Optimize: what could go from the folder on screen |
 | Space, Ctrl+Enter | Preview, show in folder |
 | Ctrl+A, Ctrl+C | Select all, copy path |
 | Delete, Shift+Delete | Move to trash, delete permanently |

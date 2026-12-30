@@ -83,6 +83,7 @@ const methods = {
   ages: ({ id, ...o }) => queries.ages(at(id), id, o),
   search: ({ id, ...o }) => queries.search(at(id), id, o),
   checkup: ({ id }) => checkup(at(id), id),
+  study: ({ id }) => { const s = at(id); return { cats: queries.kinds(s, id).cats, buckets: queries.ages(s, id).buckets }; },
   empties: ({ id }) => queries.emptyFolders(at(id), id),
   async duplicates({ id, min }) {
     if (dupes) dupes.cancelled = true;

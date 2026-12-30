@@ -1,5 +1,6 @@
 import { CATEGORIES } from '/shared/categories.js';
 import { badName } from '/shared/names.js';
+import { health, advise, changes } from '/shared/advice.js';
 import { t, num, bytes, percent, date, setup, languageOf, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
@@ -15,7 +16,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
-  less: 'M12 5v14M6 13l6 6 6-6', spark: 'M12 3l1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5M16.500 18.500h5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', phone: 'M8 3h8v18H8zM11 18h2', twins: 'M8 8h12v12H8zM4 16V4h12',
+  less: 'M12 5v14M6 13l6 6 6-6', spark: 'M12 3l1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5M16.500 18.500h5', pulse: 'M3 12h4l3-8 4 16 3-8h4', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', phone: 'M8 3h8v18H8zM11 18h2', twins: 'M8 8h12v12H8zM4 16V4h12',
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
@@ -83,11 +84,11 @@ const events = {
 };
 const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
 
-// `check`: go straight to the checkup when the scan is done.
-async function start(root, check = false) {
+// `view`: go straight to the analysis ('look') or to what could go ('clean') when the scan is done.
+async function start(root, view = null) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
-  const again = check || (!!S.check && S.rootPath === root); closeCheck();
+  const again = view ?? (S.rootPath === root ? S.check?.view : null); closeCheck(); S.history = null;
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
@@ -101,7 +102,7 @@ async function start(root, check = false) {
     const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
-    busy(null); notice(); controls(); status(); await refresh(true); if (again && token === S.token) openCheck();
+    busy(null); notice(); controls(); status(); await refresh(true); if (token !== S.token) return; remember(token); if (again) openCheck(again);
   } catch (e) {
     if (token !== S.token) return;
     S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', reason(e)));
@@ -140,7 +141,7 @@ async function leaveVisit() {
     if (root) {
       cfg.recent = recent; S.sel.clear(); past = from.past; ahead = from.ahead; counted = 0; chart = null; shown = {}; $('#search').value = from.found ?? '';
       Object.assign(S, { rootPath: from.root, focus: from.focus, open: from.open, tab: from.tab, rows: [], cursor: -1, scanning: false, only: -1, root, focusInfo: null, dupes: null, resultsOf: from.found, partial: from.partial, ms: from.ms, cascaded: '' });
-      busy(null); visitBar(); notice(); controls(); tabs(); status(); return refresh(true);
+      busy(null); visitBar(); notice(); controls(); tabs(); status(); remember(token); return refresh(true);
     }
   }
   await start(from.root); if (!(from.path || from.found) || S.scanning || S.rootPath !== from.root) return;
@@ -172,11 +173,11 @@ async function drawDisks(list, again) {
     if (bad) toast(t(verb + '_' + bad, name)); else if (verb === 'unmount') toast(t('unmounted', name));
   };
   const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
-  const optimize = (v) => el('button', { class: 'outlined', title: t('checkupDisk'), 'aria-label': t('checkup') + ': ' + (v.name || v.path), 'data-path': 'check:' + v.path, onclick: () => start(v.path, true) }, icon('spark'), el('span', { textContent: t('checkup') }));
+  const mode = (v, view, art, name, tip) => el('button', { class: 'outlined ' + view, title: t(tip), 'aria-label': t(name) + ': ' + (v.name || v.path), 'data-path': view + ':' + v.path, onclick: () => start(v.path, view) }, icon(art), el('span', { textContent: t(name) }));
   $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
-    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v), optimize(v))),
+    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v), mode(v, 'look', 'pulse', 'study', 'studyDisk'), mode(v, 'clean', 'spark', 'checkup', 'checkupDisk'))),
     ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
   if (path) [...$('#volumes').querySelectorAll('[data-path]')].find((b) => b.dataset.path === path)?.focus();
 }
@@ -240,7 +241,7 @@ function summary() {
   countTo(total);
   $('#total span').textContent = t('filesN', num(d.files)) + ', ' + t('foldersN', num(d.dirs));
   const cats = S.kinds.cats.map((c, i) => ({ ...c, i })).filter((c) => c.value > 0);
-  const pick = (i) => { S.only = S.only === i ? -1 : i; summary(); paint(); if (S.tab === 'largest') lists(); };
+  const pick = (i) => { if (S.check) { S.only = i; return leaveCheck('largest'); } S.only = S.only === i ? -1 : i; summary(); paint(); if (S.tab === 'largest') lists(); };
   $('#core').classList.toggle('filtering', S.only >= 0);
   const tip = (c) => ({ onmousemove: (e) => tooltip(e, t(c.name), `${show(c.value)}, ${percent(c.value / total)}`), onmouseleave: () => tooltip() });
   const bar = $('#corebar');
@@ -456,13 +457,28 @@ function tooltip(e, title, text) {
   const r = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX + 14)) + 'px'; tip.style.top = (e.clientY + r.height + 22 > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16) + 'px';
 }
 
-// ---------- checkup ----------
-// The folder on screen, read as advice: what weighs the most and the least, and what could go.
+// ---------- analysis and checkup ----------
+// The folder on screen, read in two ways: how it is doing ('look'), and what could go ('clean').
 const GROUPS = { caches: 'bolt', dev: 'code', bin: 'trash', installers: 'box', downloads: 'save', backups: 'phone', old: 'clock' };
 const amount = (d) => bytes(d.alloc);
-function openCheck() { if (S.check || S.scanning || !S.root) return; unselect(); S.check = { open: null, off: new Map() }; $('#check').setAttribute('aria-pressed', 'true'); $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').replaceChildren(waitBox(t('checking'), 140)); drawCheck(true); }
-function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); $('#check').setAttribute('aria-pressed', 'false'); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
-function leaveCheck(tab) { closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $('#check').focus(); }
+function openCheck(view = 'clean', open = null) {
+  if (S.scanning || !S.root) return; const first = !S.check; if (first) unselect();
+  S.check = { off: new Map(), ...S.check, view, open }; for (const [id, v] of [['study', 'look'], ['check', 'clean']]) $('#' + id).setAttribute('aria-pressed', String(v === view));
+  $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').scrollTop = 0; $('#checkup').replaceChildren(waitBox(t(view === 'look' ? 'studying' : 'checking'), 140)); drawCheck(true);
+}
+// The whole disk is on screen, and not a folder or a part of it.
+const wholeDisk = () => { const v = S.rootPath && !S.focus && !visit && !S.partial ? diskNow() : null; return v && bare(v.path).length === bare(S.rootPath).length ? v : null; };
+// Keeps how full the disk is now, to say later how it changed.
+function remember(token) {
+  S.history = null; if (S.partial) return; const root = S.rootPath;
+  S.history = (async () => {
+    const [list, kinds] = await Promise.all([ask('volumes'), ask('kinds', { id: 0, metric: 'alloc' })]); if (token !== S.token) return null;
+    vols = list; const v = diskNow(); if (visit || !v || bare(v.path).length !== bare(root).length) return null;
+    return host.call('history', { root, free: v.free, total: v.total, cats: kinds.cats.map((c) => c.value) });
+  })().catch(() => null);
+}
+function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); for (const id of ['study', 'check']) $('#' + id).setAttribute('aria-pressed', 'false'); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
+function leaveCheck(tab) { const from = S.check?.view === 'look' ? '#study' : '#check'; closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $(from).focus(); }
 const whereIs = (d) => { const root = bare(S.rootPath), up = d.path.slice(0, -d.name.length - 1); return up.length > root.length && root !== '/' ? up.slice(root.length).replace(/^[\\/]/, '') : root === '/' ? up : ''; };   // nothing if it is right there
 // A ring of three parts: what can go without a thought, what to look at first, and the rest.
 function ring(r) {
@@ -473,7 +489,8 @@ function ring(r) {
 }
 let checkTurn = 0;
 async function drawCheck(first) {
-  const mine = ++checkTurn, state = S.check, box = $('#checkup'), r = await ask('checkup', { id: S.focus }); if (mine !== checkTurn || state !== S.check || !state) return;
+  const mine = ++checkTurn, state = S.check, box = $('#checkup'); if (!state) return;
+  const [r, more_, past_] = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); if (mine !== checkTurn || state !== S.check) return;
   const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, after = disk && bytes(disk.free + (r.safe || win)), name = base(S.focusInfo.name) || S.rootPath;
   const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
   const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, el('strong', { textContent: percent(win / (r.total || 1)) }), el('span', { textContent: t('ofThis') }))),
@@ -496,14 +513,55 @@ async function drawCheck(first) {
     return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
       el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', onclick: () => (info.platform === 'win32' ? host.call('open-bin') : openItem(g.items[0])) }, icon('open'), t('openBin')) : go))));
   };
+  if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places));
   const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
-  box.ariaLabel = t('checkup'); box.classList.toggle('enter', !!first);
-  box.replaceChildren(el('div', { class: 'in' }, el('button', { class: 'plain leave', 'data-key': 'leave', onclick: () => leaveCheck() }, icon('back'), t('backToLists')), hero,
-    r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null,
-    r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more));
+  showCheck(first, held, top, hero,
+    r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more);
+  if (first && state.open) box.querySelector('.card.open')?.scrollIntoView({ block: 'start' });
+}
+function showCheck(first, held, top, ...parts) {
+  const box = $('#checkup'); box.ariaLabel = t(S.check.view === 'look' ? 'study' : 'checkup'); box.classList.toggle('enter', !!first);
+  box.replaceChildren(el('div', { class: 'in' }, el('button', { class: 'plain leave', 'data-key': 'leave', onclick: () => leaveCheck() }, icon('back'), t('backToLists')), ...parts));
   box.scrollTop = top; if (first) box.querySelector('.leave').focus({ preventScroll: true }); else if (held) box.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   const lost = () => { if (S.check && document.activeElement === document.body) box.querySelector('.leave')?.focus({ preventScroll: true }); };   // what had it is gone
   if ($('#dialog').open) $('#dialog').addEventListener('close', () => setTimeout(lost), { once: true }); else lost();
+}
+
+const LEVELS = { good: 'check', fair: 'eye', bad: 'bolt' };
+const svgEl = (name, attrs, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
+// How the disk is doing, what to do about it, and what it is made of.
+function studyPage(r, s, past, places) {
+  const disk = wholeDisk(), total = r.total || 1, d = S.focusInfo, name = base(d.name) || S.rootPath, win = r.safe + r.review;
+  const h = disk && health({ free: disk.free, total: disk.total, safe: r.safe, review: r.review }), was = past?.at(-2), now = past?.at(-1);
+  const gauge = () => { const arc = (cls, n) => svgEl('circle', { class: cls, cx: 60, cy: 60, r: 50, pathLength: 100, 'stroke-dasharray': `${n} 100` }); return svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, arc('all', 75), arc('now', h.score * 0.75)); };
+  const fact = (art, label, value, share, cls) => el('li', { class: cls }, icon(art), el('span', { textContent: label }), el('b', { textContent: value }), el('div', { class: 'meter' }, el('i', { style: `width:${percentWidth(share)}` })));
+  const moved = was && (was.free - now.free), when = was && date(was.t / 1000);
+  const trend = was && Math.abs(moved) >= 100 * 1024 ** 2 ? t(moved > 0 ? 'grew' : 'shrank', bytes(Math.abs(moved)), when) : was ? t('sameAs', when) : null;
+  const hero = h ? el('section', { class: 'hero health ' + h.level }, el('div', { class: 'ring gauge' }, gauge(), el('div', {}, el('strong', { textContent: h.score }), el('span', { textContent: t('outOf') }))),
+    el('div', { class: 'say' }, el('h2', { textContent: t('health_' + h.level) }), el('p', { textContent: t(win ? 'healthText_' + h.level : 'healthNone', bytes(disk.free), bytes(win)) }),
+      el('ul', { class: 'facts' }, fact('disk', t('freeSpace'), bytes(disk.free) + ', ' + percent(disk.free / disk.total), disk.free / disk.total, 'room'), fact('spark', t('couldGo'), bytes(win) + ', ' + percent(win / disk.total), win / disk.total, 'waste')), trend && el('p', { class: 'after' }, icon('pulse'), el('span', { textContent: trend }))))
+    : el('section', { class: 'hero health plainly' }, el('div', { class: 'say' }, el('h2', { textContent: name }), el('p', { textContent: [bytes(r.total), t('filesN', num(d.files)), t('foldersN', num(d.dirs))].join(', ') }), el('p', { textContent: t(S.partial ? 'onlyWhole' : 'onlyDisks') })));
+  const does = { group: (a) => openCheck('clean', a.key), ages: () => leaveCheck('ages'), kind: (a) => { S.only = a.cat; leaveCheck('largest'); } };
+  const list = advise({ groups: r.groups, buckets: s.buckets, cats: s.cats, total: r.total });
+  const row = (a) => { const group = a.go === 'group', title = group ? t('g_' + a.key) : a.go === 'ages' ? t('adviceAges') : t('adviceKind', t(CATEGORIES[a.cat]), percent(a.bytes / total)); return el('li', {}, el('button', { 'data-key': 'do-' + a.key, onclick: () => does[a.go](a) }, el('i', { class: 'tile' }, icon(group ? GROUPS[a.key] : a.go === 'ages' ? 'clock' : 'up')), el('span', { class: 'what' }, el('b', { textContent: title }), el('small', { textContent: t(group ? 'g_' + a.key + 'Why' : a.go === 'ages' ? 'adviceAgesWhy' : 'adviceKindWhy') })), group ? el('span', { class: 'level ' + (a.safe ? 'sure' : 'review') }, icon(a.safe ? 'check' : 'eye'), t(a.safe ? 'levelSafe' : 'levelReview')) : el('span'), el('b', { class: 'size', textContent: bytes(a.bytes) }), icon('chevron', 'turn'))); };
+  const advice = el('section', { class: 'advice' }, el('h3', { textContent: t('advice') }), list.length ? el('ol', {}, ...list.map(row)) : el('p', { class: 'hint', textContent: t('adviceNone') }));
+  const bars = (key, art, title, rows) => { const max = Math.max(1, ...rows.map((x) => x.value)); return el('section', { class: 'heap shares' }, el('h3', {}, icon(art), t(title)), el('ol', {}, ...rows.map((x, i) => el('li', {}, el('button', { 'data-key': key + i, onclick: x.go }, el('i', { class: 'dot', style: `background:${x.color}` }), el('span', { class: 'nm', textContent: x.name }), el('span', { class: 'bar' }, el('i', { style: `width:${percentWidth(x.value / max)};background:${x.color}` })), el('span', { class: 'v' }, el('b', { textContent: bytes(x.value) }), el('small', { textContent: percent(x.value / total) }))))))); };
+  const stats = d.files ? el('div', { class: 'two even' }, bars('kind', 'box', 'studyKinds', s.cats.map((c, i) => ({ name: t(c.name), value: c.value, color: `var(--c${i})`, go: () => { S.only = i; leaveCheck('largest'); } })).filter((c) => c.value).sort((a, b) => b.value - a.value)),
+    bars('age', 'clock', 'studyAges', s.buckets.map((b, i) => ({ name: t('age' + i), value: b.value, color: `var(--a${i})`, go: () => leaveCheck('ages') })))) : null;
+  const weights = r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null;
+  return [hero, advice, past && disk ? timeline(past) : null, stats, weights].filter(Boolean);
+}
+// How full the disk was each time.
+function timeline(past) {
+  const used = past.map((e) => e.total - e.free), W = 1000, H = 150, t0 = past[0].t, span = past.at(-1).t - t0 || 1, low = Math.min(...used), high = Math.max(...used), pad = Math.max((high - low) * 0.2, past[0].total * 0.002);
+  const at = past.map((e, i) => [(e.t - t0) / span * W, H - (used[i] - low + pad) / (high - low + pad * 2) * H]), head = el('h3', {}, icon('pulse'), t('historyTitle'));
+  if (past.length < 2) return el('section', { class: 'heap history' }, head, el('p', { class: 'hint', textContent: t('historyFirst') }));
+  const path = 'M' + at.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L');
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svgEl('defs', {}, svgEl('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl('stop', { offset: 0, class: 'top' }), svgEl('stop', { offset: 1, class: 'end' }))), svgEl('path', { class: 'area', fill: 'url(#fade)', d: `${path}L${W} ${H}L0 ${H}Z` }), svgEl('path', { class: 'line', d: path, 'vector-effect': 'non-scaling-stroke' }));
+  const dots = past.map((e, i) => { const text = t('usedThen', bytes(used[i])), day = date(e.t / 1000); return el('button', { class: 'point', 'data-key': 'day' + i, 'aria-label': day + ': ' + text, style: `left:${at[i][0] / W * 100}%;top:${at[i][1] / H * 100}%`, onmousemove: (ev) => tooltip(ev, day, text), onmouseleave: () => tooltip() }); });
+  const diff = changes(past.at(-2), past.at(-1));
+  return el('section', { class: 'heap history' }, head, el('div', { class: 'plot' }, svg, ...dots), el('div', { class: 'ends' }, el('span', {}, el('b', { textContent: bytes(used[0]) }), ' ' + date(t0 / 1000)), el('span', {}, el('b', { textContent: bytes(used.at(-1)) }), ' ' + date(past.at(-1).t / 1000))),
+    diff.length ? el('ul', { class: 'diff' }, ...diff.map((c) => el('li', {}, el('i', { class: 'dot', style: `background:var(--c${c.cat})` }), t(CATEGORIES[c.cat]), el('b', { textContent: (c.by > 0 ? '+' : '−') + bytes(Math.abs(c.by)) })))) : null);
 }
 
 // ---------- selection and actions ----------
@@ -613,7 +671,7 @@ async function diskMenu() {
   if (mine !== diskAsk || !S.rootPath || $('#dialog').open) return;
   const now = diskNow(), r = $('#disk').getBoundingClientRect();
   const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : v.name }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
-  openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path, !!S.check)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
+  openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path, S.check?.view)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
   $('#menu .now')?.focus();
 }
 function openMenu(e, items) {
@@ -974,7 +1032,7 @@ function status(ms) {
 }
 function controls() {
   const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
-  $('#check').hidden = !on || S.scanning; $('#check').replaceChildren(icon('spark'), el('span', { textContent: t('checkup') })); $('#check').title = t('checkupTip');
+  $('#modes').hidden = !on || S.scanning; for (const [id, art, name] of [['study', 'pulse', 'study'], ['check', 'spark', 'checkup']]) { $('#' + id).replaceChildren(icon(art), el('span', { textContent: t(name) })); $('#' + id).title = t(name + 'Tip'); }
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
   if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
 }
@@ -1027,7 +1085,7 @@ function applyConfig(animate = true) {
   drawRecent(); return drawDisks(vols);
 }
 $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
-$('#check').onclick = () => (S.check ? leaveCheck() : openCheck());
+for (const [id, view] of [['study', 'look'], ['check', 'clean']]) $('#' + id).onclick = () => (S.check?.view === view ? leaveCheck() : openCheck(view));
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -1052,6 +1110,7 @@ addEventListener('keydown', async (e) => {
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
   if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || S.scanning ? undefined : $('#check').click(); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'i') { e.preventDefault(); return e.repeat || S.scanning ? undefined : $('#study').click(); }
   if (S.check && !(k === 'F5' || (ctrl && k.toLowerCase() === 'r'))) { if (k === 'Escape') leaveCheck(); return; }   // the lists behind it get no keys
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;
