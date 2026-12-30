@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +31,6 @@ jobs:
           plutil -lint /tmp/Info.plist.plist /tmp/document.wflow.plist
 
   package:
-    needs: test
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
@@ -44,6 +44,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 26, cache: npm }
       - run: npm ci
+      - run: npm test
+      - name: Check the Finder Quick Action
+        if: runner.os == 'macOS'
+        run: |
+          node -e "import('./src/main/quick-action.js').then(({quickAction}) => { for (const [n, t] of Object.entries(quickAction('Scan with CekSize+', \"/Applications/It's CekSize+.app\"))) require('fs').writeFileSync('/tmp/' + n + '.plist', t) })"
+          plutil -lint /tmp/Info.plist.plist /tmp/document.wflow.plist
       # npm only installs the native library of the machine it runs on; the Mac build covers two.
       - name: Native library for Intel Macs
         if: runner.os == 'macOS'
