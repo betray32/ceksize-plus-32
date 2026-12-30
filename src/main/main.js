@@ -166,7 +166,7 @@ async function keep(paths) {
   if (added.length) saveSettings({ recent: settings.recent.filter((r) => !added.some((p) => within(p, path.resolve(r)))) });
   return { added, recent: settings.recent };
 }
-on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken }));
+on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown }));
 on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
 on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) w.vaultUntil = Date.now() + OPEN_FOR; return r; });
 on('vault-lock', (_, w) => { w.vaultUntil = 0; });
@@ -174,6 +174,8 @@ on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(pa
 on('vault-list', (_, w) => { needOpen(w); return vault.list(); });
 on('vault-add', (paths) => keep(paths.map(guard)));
 on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + OPEN_FOR; return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
+on('vault-show', (paths, w) => { needOpen(w); return vault.uncover(paths); });
+on('vault-hide', (paths) => vault.cover(paths ?? null));   // hiding never asks for the password
 on('vault-remove', async (p, w) => { needOpen(w); return vault.remove(p); });
 on('vault-open', (p, w) => { needOpen(w); if (!vault.has(p)) throw new Error('not in the vault'); return shell.openPath(p); });
 on('vault-omit', () => vault.items.map((i) => i.path));
@@ -207,7 +209,9 @@ else {
   let early = null;
   app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) openFolder(p); else early = p; });
   app.on('second-instance', (_, argv) => openFolder(folderFromArgs(argv)));
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  const coverAll = () => { try { if (vault?.shown) vault.cover(); } catch (e) { console.error('could not hide the vault again:', e.message); } };
+  app.on('will-quit', coverAll);
+  app.on('window-all-closed', () => { coverAll(); if (process.platform !== 'darwin') app.quit(); });
   app.on('activate', () => { if (!windows.size) createWindow(); });
   app.whenReady().then(() => {
     loadSettings();
@@ -215,6 +219,7 @@ else {
     const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable();
     vault = new Vault({ file: path.join(app.getPath('userData'), 'vault.json'), hider,
       ...(sealed && { seal: (s) => safeStorage.encryptString(s).toString('base64'), unseal: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }) });
+    coverAll();   // in case the app ended without closing
     nativeTheme.themeSource = look();
     protocol.handle('ceksize', serve);
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);

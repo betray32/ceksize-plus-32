@@ -3,7 +3,7 @@ import { t, num, bytes, percent, date, setup, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
 import { KEYS, keyName } from './keys.js';
-import { loader, seeker, chest, farewell } from './loader.js';
+import { loader, seeker, chest, kept, rising, farewell } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
 const host = window.host;
@@ -14,6 +14,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
+  hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
@@ -79,7 +80,7 @@ async function start(root) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   const token = S.token = {};
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
-  S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
+  past = []; ahead = []; S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
   $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
   controls(); tabs(); status(0); chart = null; shown = {}; blank(); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
   $('#busy').className = 'wait'; busy(t('scanning'), root); message(t('scanning'), true);
@@ -130,8 +131,20 @@ async function refresh(animate) {
     await Promise.all([lists(), diagram(animate)]);
   } catch (e) { if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
 }
-function focusOn(id) {
+// Back and forward, as in a browser, among the folders visited in this scan.
+let past = [], ahead = [];
+async function travel(back) {
+  const [from, to] = back ? [past, ahead] : [ahead, past], token = S.token;
+  while (from.length) {
+    const id = from.pop(); if (id === S.focus) continue;
+    try { await ask('trail', { id }); } catch { continue; }   // deleted since then
+    if (token !== S.token) return;
+    to.push(S.focus); return focusOn(id, true);
+  }
+}
+function focusOn(id, travelling) {
   if (id === S.focus) return;
+  if (!travelling) { past.push(S.focus); ahead = []; }
   S.focus = id; S.sel.clear(); S.cursor = -1; S.dupes = null; S.resultsOf = null;
   if (S.tab === 'results') { S.tab = 'folders'; $('#search').value = ''; tabs(); }
   refresh(true);
@@ -139,7 +152,7 @@ function focusOn(id) {
 // The folder's own name stays readable; the path before it gives way first.
 function rootLabel(p) { const full = p.replace(/\\$/, ''), name = base(full), before = full.slice(0, full.length - name.length); return [before && el('span', { class: 'pre', textContent: before }), el('span', { class: 'own', textContent: name || full })]; }
 function crumbs(trail) {
-  const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { title: p.name, onclick: () => focusOn(p.id) }, ...(i ? [p.name] : rootLabel(p.name)))]).filter(Boolean);
+  const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { title: p.name, onclick: () => focusOn(p.id), oncontextmenu: (e) => { e.preventDefault(); placeMenu(e, p); } }, ...(i ? [p.name] : rootLabel(p.name)))]).filter(Boolean);
   $('#trail').replaceChildren(...parts); S.parent = trail.at(-2)?.id ?? -1; $('#up').disabled = S.parent < 0;
 }
 let counted = 0, countTurn = 0;
@@ -430,18 +443,25 @@ async function removeItems(permanent) {
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
   openMenu(e, [
-    ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)]] : []),
+    ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', d.dir ? openIn() : t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)]] : []),
     ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], ...(vaultOk && !S.scanning && list.every((x) => x.dir && x.id > 0) ? [['vault', t('keep'), () => keepItems(list)]] : []), null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
 }
 // On an empty spot: the folder being looked at.
 function folderMenu(e) {
   const d = S.focusInfo; if (!d || !S.rootPath) return;
-  S.sel.clear(); S.cursor = -1; selected();   // nothing else may look like the target
-  openMenu(e, [['open', t('open'), () => openItem({ ...d, id: S.focus, dir: true })], ['reveal', t('reveal'), () => reveal({ ...d, id: S.focus })],
-    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([{ id: S.focus }]))[0])]]);
+  placeMenu(e, { ...d, id: S.focus });
 }
+const openIn = () => t({ win32: 'openWin', darwin: 'openMac' }[info.platform] ?? 'openLinux');
+// One folder that is not a row: the one being looked at, or one in the path at the top.
+function placeMenu(e, d) {
+  S.sel.clear(); S.cursor = -1; selected();   // nothing else may look like the target
+  openMenu(e, [d.id !== S.focus && ['enter', t('focus'), () => focusOn(d.id)], ['open', openIn(), () => openItem({ ...d, dir: true })], ['reveal', t('reveal'), () => reveal(d)],
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([d]))[0])]].filter(Boolean));
+}
+const MENU = $('#menu'); MENU.popover = 'manual';
 function openMenu(e, items) {
-  const m = $('#menu'); tooltip();
+  const m = MENU; tooltip(); if (m.isConnected && m.matches(':popover-open')) m.hidePopover();
+  ($('#dialog').open ? $('#dialog') : document.body).append(m); m.showPopover();   // above an open dialog, too
   m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.style.left = m.style.top = 0; m.hidden = false;
   // One corner is always at the cursor. Without room on one side, the menu opens towards the other.
   const w = m.offsetWidth, h = m.offsetHeight, left = e.leftward || e.clientX + w > innerWidth, up = e.clientY + h > innerHeight;
@@ -451,14 +471,19 @@ function openMenu(e, items) {
 addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
 $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); e.stopPropagation(); });
 
-function dialog(cls, ...kids) { const d = $('#dialog'); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
+function dialog(cls, ...kids) { const d = $('#dialog'); if (d.contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; $('#dialog').replaceChildren(); clearTimeout(vaultTimer); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- vault ----------
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
-let vaultOk = false, vaultTimer;
+let vaultOk = false, vaultTimer, vaultFind = '';
+const MANY = 6;
+// The padlock in the bar has a dot while something from the vault can be seen.
+function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
+async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
+function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
 const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
 function vaultForm(title, text, inputs, action, submit, ...more) {
   const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
@@ -489,21 +514,69 @@ async function openVault(pending) {
   });
 }
 const changePassword = (why) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => vaultList());
-async function vaultList(note) {
+// Where a folder is, short: its disk and the folder that holds it.
+function around(p) { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep).slice(0, -1); return parts.length > 3 ? [parts[0], '…', parts.at(-1)].join(sep) : parts.join(sep) || sep; }
+async function vaultList(note, reopened) {
   let items; try { items = await host.call('vault-list'); } catch { return openVault(); }
   clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
-  const act = (name, d, text) => async (e) => { e.target.disabled = true; vaultNote(text); try { const err = await host.call(name, d.path); if (name === 'vault-remove') { vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); } else vaultNote(err || t('vaultHonest')); } catch { vaultList(t('showFailed', d.name)); } e.target.disabled = false; };
+  const act = (name, d, text) => async (e) => {
+    const b = e.currentTarget, tile = b.closest('.tile'); b.disabled = true; vaultNote(text);
+    try {
+      const err = await host.call(name, d.path);
+      if (name !== 'vault-remove') vaultNote(err || t('vaultHonest'));
+      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if (tile.isConnected) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
+    } catch { if (tile.isConnected) vaultList(t('showFailed', d.name)); }
+    b.disabled = false;
+  };
   // The app would lose track of a folder that is still hidden somewhere, so this takes a second click.
-  const forget = (d) => (e) => { if (e.target.dataset.sure) return act('vault-remove', d, '')(e); e.target.dataset.sure = 1; e.target.textContent = t('offListSure'); vaultNote(t('offListWarn')); };
-  const again = $('#dialog .chest.open');
-  dialog('vault', chest(true), el('h2', { textContent: t('vault') }),
-    items.length ? el('div', { class: 'kept' }, ...items.map((d) => el('div', { title: d.path }, el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findable') : d.path })),
-      ...(d.missing ? [] : [el('button', { class: 'plain', textContent: t('open'), onclick: act('vault-open', d, '') }), el('button', { class: 'plain', textContent: t('scanIt'), onclick: () => { closeDialog(); start(d.path); } })]), el('button', { class: 'plain', textContent: t(d.missing ? 'offListDo' : 'takeOut'), onclick: d.missing ? forget(d) : act('vault-remove', d, t('showing')) })))) : el('p', { textContent: t('vaultEmpty') }),
-    el('p', { id: 'vaultnote', role: 'status', textContent: note ?? t('vaultHonest') }),
-    el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); } })));
-  if (again) $('#dialog .chest').classList.add('still');
-  $('#dialog .end .primary').focus();
+  const forget = (d) => (e) => { const b = e.currentTarget; if (b.dataset.sure) return act('vault-remove', d, '')(e); b.dataset.sure = 1; b.lastChild.textContent = t('offListSure'); vaultNote(t('offListWarn')); };
+  const small = (name, label, onclick, props = {}) => el('button', { class: 'icon', title: label, 'aria-label': label, onclick, ...props }, icon(name));
+  // Its own small dialog on top, so the vault stays open under it.
+  const confirmOut = (d) => (e) => {
+    const b = e.currentTarget, ask = el('dialog', { class: 'ask', 'aria-labelledby': 'asktitle' }), done = () => { ask.close(); ask.remove(); };
+    ask.append(rising(), el('h2', { id: 'asktitle', textContent: t('outAsk', d.name) }), el('p', { class: 'where', textContent: d.path }), el('p', { textContent: t('outText') }),
+      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('outNo'), onclick: () => { done(); b.focus(); } }), el('button', { class: 'primary', textContent: t('takeOut'), onclick: () => { done(); act('vault-remove', d, t('showing'))({ currentTarget: b }); } })));
+    ask.oncancel = (x) => { x.preventDefault(); done(); b.focus(); }; ask.onmousedown = (x) => { const r = ask.getBoundingClientRect(); if (x.clientX < r.left || x.clientX > r.right || x.clientY < r.top || x.clientY > r.bottom) { x.preventDefault(); done(); b.focus(); } };
+    $('#dialog').append(ask); ask.showModal(); ask.querySelector('.primary').focus();
+  };
+  const press = (li, q) => () => li.querySelector(q).click();
+  // Shows or hides again, without taking anything out. Hiding everything also shuts the lid for a moment.
+  const cover = (list, hide) => async () => {
+    const paths = list.filter((d) => !d.missing).map((d) => d.path), all = hide && list === items;
+    if (all) { $('#dialog .safe').classList.add('shut'); await new Promise((r) => setTimeout(r, 380)); }
+    try { const failed = await host.call(hide ? 'vault-hide' : 'vault-show', paths); if ($('#dialog .safe')) vaultList(failed ? t('keepFailed', num(failed)) : all ? t('allHidden') : undefined, all); } catch { openVault(); }
+  };
+  const eye = (d) => small(d.shown ? 'eye' : 'hidden', t(d.shown ? 'hideOne' : 'showOne'), cover([d], d.shown), { class: 'icon eye' });
+  const tileMenu = (d) => (e) => { e.preventDefault(); const li = e.currentTarget; openMenu(e, [...(d.missing ? [] : [['open', openIn(), press(li, '.go')], ['scan', t('scanIt'), press(li, '.look')], [d.shown ? 'hidden' : 'eye', t(d.shown ? 'hideOne' : 'showOne'), press(li, '.eye')]]), ['copy', t('copyPath'), () => host.call('copy', d.path)], ...(d.missing ? [] : [null, ['out', t('takeOut'), press(li, '.out')]])]); };
+  const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : d.shown ? ' shown' : ''), title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findableShort') : around(d.path) })),
+    !d.missing && eye(d),
+    el('div', { class: 'acts' }, el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOut') })),
+      ...(d.missing ? [] : [small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' }), small('scan', t('scanIt'), () => { closeDialog(); start(d.path); }, { class: 'icon look' })])));
+  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
+  const again = $('#dialog .safe'), at = $('#dialog .inside')?.scrollTop ?? 0, typing = document.activeElement?.id === 'vaultfind';
+  const seen = items.filter((d) => d.shown).length, many = items.length > MANY, here = items.some((d) => !d.missing); visible(seen);
+  const flip = (list, cls) => { const on = list.some((d) => d.shown); return el('button', { class: cls + (on ? ' on' : ''), disabled: !list.some((d) => !d.missing), onclick: cover(list, on) }, icon(on ? 'hidden' : 'eye'), t(on ? (list === items ? 'hideAll' : 'hideThese') : list === items ? 'showAll' : 'showThese')); };
+  const disks = [...Map.groupBy(items.toSorted((a, b) => a.name.localeCompare(b.name)), (d) => diskOf(d.path))].sort((a, b) => a[0].localeCompare(b[0]));
+  const find = many && el('input', { id: 'vaultfind', type: 'search', placeholder: t('findKept'), 'aria-label': t('findKept'), value: vaultFind, spellcheck: false, oninput: (e) => { vaultFind = e.target.value; sift(); } });
+  const sift = () => {
+    const q = vaultFind.trim().toLowerCase(); let left = 0;
+    for (const g of document.querySelectorAll('#dialog .disk')) { let n = 0; for (const li of g.querySelectorAll('.tile')) { li.hidden = !!q && !li.title.split('\n')[0].toLowerCase().includes(q); if (!li.hidden) n++; } g.hidden = !n; left += n; }
+    const none = $('#dialog .none'); if (none) none.hidden = left > 0;
+  };
+  dialog('vault inbox', el('h2', { textContent: t('vault') }),
+    el('div', { class: 'safe' + (again && !reopened ? ' still' : '') + (many ? ' many' : '') }, el('div', { class: 'top' }),
+      items.length ? el('div', { class: 'inside' }, find, ...disks.map(([name, list]) => el('section', { class: 'disk' }, disks.length > 1 && el('h3', {}, el('b', { textContent: name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
+        : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
+      el('div', { class: 'front' }, el('span', { textContent: t('foldersN', num(items.length)) }), el('i', {}, icon('unlocked')), here && flip(items, 'flip main'))),
+    el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : t('vaultHonest')) }),
+    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })),
+    el('div', { class: 'end sure', role: 'alert', hidden: true }, el('b', { textContent: t('lockAsk') }), el('button', { class: 'plain', textContent: t('keepOpen'), onclick: () => askLock(false) }), el('button', { class: 'primary', textContent: t('lock'), onclick: closeDialog })));
+  if (find) sift(); $('#dialog .inside').scrollTop = at;
+  (typing && find ? find : $('#dialog .end .primary')).focus();
 }
+// A click outside the open vault asks before closing it.
+function askLock(on) { const [row, sure] = document.querySelectorAll('#dialog.inbox > .end'); if (!row) return; row.hidden = on; sure.hidden = !on; (on ? sure : row).querySelector('.primary').focus(); }
+$('#dialog').addEventListener('mousedown', (e) => { if (e.button === 0 && e.target === $('#dialog') && e.target.classList.contains('inbox')) { e.preventDefault(); askLock(true); } });
 const vaultNote = (text) => { const n = $('#vaultnote'); if (n) n.textContent = text; };
 async function keepItems(list) { const v = await host.call('vault'); if (!v.exists || v.broken) return openVault(list); hideItems(list); }
 async function hideItems(list) {
@@ -518,7 +591,7 @@ async function hideItems(list) {
 // ---------- settings, export, controls ----------
 function keyMap(open) {
   const mac = info.platform === 'darwin', es = spanish(), one = (keys) => keys.map((k) => el('kbd', { textContent: keyName(k, mac, es) }));
-  return el('details', { class: 'keys', open }, el('summary', { textContent: t('keys') }), el('dl', {}, ...KEYS.filter(([k]) => k !== 'vault' || vaultOk).flatMap(([k, a, b]) => [el('dt', { textContent: t(k) }),
+  return el('details', { class: 'keys', open }, el('summary', { textContent: t('keys') }), el('dl', {}, ...KEYS.filter(([k]) => !['vault', 'hideAll'].includes(k) || vaultOk).flatMap(([k, a, b]) => [el('dt', { textContent: t(k) }),
     el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))])));
 }
 async function settingsDialog(showKeys = false) {
@@ -567,7 +640,7 @@ function applyConfig() {
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
-  $('#home').title = $('#home').ariaLabel = t('home');
+  $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
   $('#viewtabs').ariaLabel = t('viewsLabel');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
   starView();
@@ -576,7 +649,7 @@ function applyConfig() {
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
   controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
 }
-$('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -587,11 +660,13 @@ addEventListener('keydown', (e) => {
   if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
+  if (ctrl && e.shiftKey && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return hideAll(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
   if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }
   if (!S.rootPath) return;
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
+  if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;
@@ -610,13 +685,15 @@ addEventListener('keydown', (e) => {
   if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); let i = S.cursor; do i += k === 'ArrowDown' ? 1 : -1; while (S.rows[i] && S.rows[i].id === undefined); if (S.rows[i]) { pickRow(i, { shiftKey: e.shiftKey }); vlist.reveal(i); } } else if (S.tab === 'folders' && d?.dir && ((k === 'ArrowRight' && !S.open.has(d.id)) || (k === 'ArrowLeft' && S.open.has(d.id)))) toggle(d);
   else if (k === 'Enter' && d?.id !== undefined) activate(d); else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
 });
+// The side buttons of the mouse.
+for (const type of ['mousedown', 'mouseup']) addEventListener(type, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); if (type === 'mouseup' && S.rootPath && !$('#dialog').open) travel(e.button === 3); });
 let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (f) start(host.pathOf(f)); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop()); if (S.rootPath) diagram(false); });
 host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
 
-info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); vaultOk = (await host.call('vault')).supported; $('#vault').hidden = !vaultOk;
+info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); { const v = await host.call('vault'); vaultOk = v.supported; $('#vault').hidden = !vaultOk; }
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.
   const sp = $('#splash'), end = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 520); };
   if (!info.splash || info.folder || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }

@@ -70,3 +70,17 @@ test('after ending while hiding, showing still removes the search rule', async (
   const v = new Vault({ file, hider: { hide: () => new Promise(() => {}) } }); await v.setPassword('test-only-1'); v.add(p);
   assert.equal(await new Vault({ file, hider: { show: async (_, s) => { state = s; } } }).remove(p), true); assert.equal(state.rule, 'rule');
 });
+test('showing for a while and hiding everything again', async (t) => {
+  const dir = temp(t), file = path.join(dir, 'v.json'), a = path.join(dir, 'a'), b = path.join(dir, 'b'), seen = new Set(); fs.mkdirSync(a); fs.mkdirSync(b);
+  const h = { hide: async () => ({ before: 0 }), show: async () => {}, uncover: (p) => { if (p === b && h.stuck) throw new Error('denied'); seen.add(p); }, cover: (p) => { if (!fs.existsSync(p)) throw new Error('unreachable'); seen.delete(p); } };
+  const v = new Vault({ file, hider: h }); await v.setPassword('test-only-1'); await v.add(a); await v.add(b);
+  assert.equal(v.uncover([a, b, path.join(dir, 'other')]), 0); assert.equal(seen.size, 2); assert.equal(v.shown, 2);
+  const again = new Vault({ file, hider: h }); assert.equal(again.shown, 2, 'a restart knows what to hide');
+  assert.equal(again.cover([a]), 0); assert.deepEqual([...seen], [b]); assert.equal(again.cover(), 0); assert.equal(seen.size, 0); assert.equal(again.shown, 0); assert.equal(again.items.length, 2);
+  h.stuck = true; assert.equal(again.uncover([a, b]), 1); assert.equal(again.shown, 1);
+  fs.rmdirSync(a); assert.equal(again.cover(), 0); assert.equal(again.shown, 1, 'its disk is away: hidden the next time'); fs.mkdirSync(a); assert.equal(again.cover(), 0); assert.equal(seen.size, 0);
+});
+test('covering changes only what the file manager shows', { skip: !hider.supported }, async (t) => {
+  const p = path.join(temp(t), 'x'); fs.mkdirSync(p); const state = await hider.hide(p);
+  hider.uncover(p); hider.cover(p); hider.uncover(p); assert.ok(fs.existsSync(p)); await hider.show(p, state); assert.throws(() => hider.cover(p + 'no'));
+});

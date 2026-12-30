@@ -67,13 +67,15 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | --- | --- |
 | Arrows, Enter | Move, expand, go in |
 | Backspace or Alt+Up, Alt+Home | Up one folder, back to the start |
+| Alt+Left, Alt+Right, or the side buttons of the mouse | Back and forward between folders |
 | 1 to 6, Ctrl+1 to 6 | Change the diagram, change the list |
 | Ctrl+D | Always open with this diagram |
 | Space, Ctrl+Enter | Preview, show in folder |
 | Ctrl+A, Ctrl+C | Select all, copy path |
 | Delete, Shift+Delete | Move to trash, delete permanently |
 | Ctrl+F, Ctrl+O, Ctrl+N | Search, choose a folder, new window |
-| Ctrl+B, Ctrl+, | Secret vault, settings |
+| Ctrl+B, Ctrl+Shift+B | Secret vault, hide everything in it |
+| Ctrl+, | Settings |
 | F5, Esc | Scan again, stop |
 | F1 | All the shortcuts |
 
@@ -92,7 +94,7 @@ Built with Electron. `src/engine` scans and measures, `src/main` handles windows
 
 ## The secret vault
 
-Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the list, where you can open, scan or show each folder again.
+Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the list, where you can open, scan or take out each folder. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
 
 **It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
 

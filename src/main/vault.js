@@ -58,14 +58,28 @@ export class Vault {
   }
   has(p) { return this.items.some((i) => same(i.path, p)); }
   holds(dir) { return this.items.some((i) => within(dir, i.path) && !gone(i.path)); }
-  list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: gone(i.path), findable: !!i.state?.findable })); }
+  list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: gone(i.path), findable: !!i.state?.findable, shown: !!i.shown })); }
   async add(p) {
     if (!this.keys) throw new Error('no vault');
-    if (this.has(p)) return;
+    if (this.has(p)) { this.cover([p]); return; }
     const item = { path: p, state: null };
     this.items.push(item); this.save();             // written down first: a hidden folder is never forgotten
     try { item.state = await this.hider.hide(p); } catch (e) { this.items = this.items.filter((i) => i !== item); this.save(); throw e; }
     this.save();
+  }
+  get shown() { return this.items.filter((i) => i.shown).length; }
+  // Lets folders be seen for a while. They stay in the vault, and cover() hides them again. Both return how many failed.
+  uncover(paths) {
+    const list = this.items.filter((i) => paths.some((p) => same(p, i.path)) && !gone(i.path)); if (!list.length) return 0;
+    for (const i of list) i.shown = true;
+    this.save(); let failed = 0;                    // written down first: whatever happens next, they get hidden again
+    for (const i of list) try { this.hider.uncover(i.path); } catch { failed++; i.shown = false; }
+    if (failed) this.save(); return failed;
+  }
+  cover(paths) {
+    const list = this.items.filter((i) => (paths ? paths.some((p) => same(p, i.path)) : i.shown)); let failed = 0;
+    for (const i of list) try { this.hider.cover(i.path); i.shown = false; } catch { if (!gone(i.path)) failed++; }   // one that is not there stays marked, for the next time
+    if (list.length) this.save(); return failed;
   }
   // Returns false if the folder was not there: it leaves the list, but nothing could be shown.
   async remove(p) {

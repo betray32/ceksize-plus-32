@@ -3,7 +3,7 @@
 //            plus a rule for Windows Search, which otherwise still finds the files inside. No administrator needed.
 //   macOS:   the hidden flag. Spotlight may still find what is inside.
 import { createRequire } from 'node:module';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { literal } from './protect.js';
 
@@ -63,3 +63,7 @@ export async function show(p, state) {
   mark(p, state?.before ?? 0);
   if (state?.rule === 'rule') await search(p, false);
 }
+// For a while, without leaving the vault. Only the file manager is told, so it is instant; the search rule stays.
+const flip = (p, hidden) => { if (process.platform === 'darwin') execFileSync('/usr/bin/chflags', ['-h', hidden ? 'hidden' : 'nohidden', p], { stdio: 'ignore' }); else mark(p, hidden ? HIDDEN | SYSTEM : 0); };
+export const cover = (p) => flip(p, true);
+export const uncover = (p) => flip(p, false);

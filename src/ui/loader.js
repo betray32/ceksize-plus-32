@@ -49,10 +49,24 @@ function electric(svg) {
   svg.append(g); return `url(#${id})`;
 }
 
-// The vault: a folder with a padlock on it. Adding the class "open" lifts the shackle.
+// The vault: a chest with a padlock. Adding the class "open" lifts the lid.
 export function chest(open) {
-  const svg = make('svg', { viewBox: '0 0 120 100', width: 132, height: 110, class: 'chest' + (open ? ' open' : ''), 'aria-hidden': 'true' });
-  svg.append(make('path', { class: 'body', fill: electric(svg), d: 'M10 18a7 7 0 0 1 7-7h26l10 11h50a7 7 0 0 1 7 7v55a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7z' }), make('path', { class: 'shackle', d: 'M49 54V44a11 11 0 0 1 22 0v10' }), make('rect', { class: 'lock', x: 42, y: 52, width: 36, height: 27, rx: 6 }), make('path', { class: 'hole', d: 'M60 62v7' }));
+  const svg = make('svg', { viewBox: '0 0 140 112', width: 150, height: 120, class: 'chest' + (open ? ' open' : ''), 'aria-hidden': 'true' }), fill = electric(svg);
+  const lid = make('g', { class: 'lid' });
+  lid.append(make('path', { class: 'body', fill, d: 'M14 48V34a20 20 0 0 1 20-20h72a20 20 0 0 1 20 20v14z' }), make('path', { class: 'strap', d: 'M38 15v33M102 15v33' }));
+  svg.append(make('path', { class: 'light', d: 'M20 54L6 6h128l-14 48z' }), lid, make('path', { class: 'body', fill, d: 'M14 54h112v42a8 8 0 0 1-8 8H22a8 8 0 0 1-8-8z' }), make('path', { class: 'strap', d: 'M38 54v50M102 54v50' }),
+    make('rect', { class: 'lock', x: 55, y: 46, width: 30, height: 32, rx: 7 }), make('path', { class: 'hole', d: 'M70 58v8' }));
+  return svg;
+}
+// A folder inside the vault.
+export function kept() { const svg = make('svg', { viewBox: '0 0 60 48', width: 64, height: 51, 'aria-hidden': 'true' }); svg.append(make('path', { fill: electric(svg), d: 'M4 8a5 5 0 0 1 5-5h14l6 7h22a5 5 0 0 1 5 5v25a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z' })); return svg; }
+
+// A folder coming out of the open vault.
+export function rising() {
+  const svg = make('svg', { viewBox: '0 0 160 132', width: 184, height: 152, class: 'rising', 'aria-hidden': 'true' }), fill = electric(svg), g = make('g', { class: 'thing' });
+  g.append(make('path', { fill, d: 'M50 22a6 6 0 0 1 6-6h17l8 8h23a6 6 0 0 1 6 6v36a6 6 0 0 1-6 6H56a6 6 0 0 1-6-6z' }));
+  svg.append(make('path', { class: 'back', d: 'M24 76l10-16h92l10 16z' }), make('path', { class: 'beam', d: 'M34 78L18 4h124l-16 74z' }), g,
+    make('path', { class: 'body', fill, d: 'M20 76h120v40a9 9 0 0 1-9 9H29a9 9 0 0 1-9-9z' }), make('path', { class: 'strap', d: 'M44 76v49M116 76v49' }), make('rect', { class: 'lock', x: 66, y: 84, width: 28, height: 27, rx: 7 }), make('path', { class: 'hole', d: 'M80 93v8' }));
   return svg;
 }
 
