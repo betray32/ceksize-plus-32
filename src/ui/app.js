@@ -733,7 +733,7 @@ async function vaultList(note, reopened) {
   const viewAs = (v, name) => el('button', { title: t(name), 'aria-label': t(name), 'aria-pressed': String((v === 'list') === asList), onclick: async () => { if (cfg.vaultView === v) return; await save({ vaultView: v }); await vaultList(note, true); $(`#dialog .views [aria-pressed=true]`)?.focus(); } }, icon(v));
   const head = (by, label, cls) => el('button', { class: cls, 'data-by': by, textContent: t(label), onclick: () => { if (vaultSort === by) vaultDown = !vaultDown; else { vaultSort = by; vaultDown = by !== 'name'; } sortKept(); } });
   const heads = asList && here && el('div', { class: 'heads' }, head('name', 'name', 'wide'), head('files', 'files', 'c-files'), head('alloc', 'alloc', ''), head('mtime', 'modified', 'c-date'), el('span', { textContent: t('state') }));
-  dialog('vault inbox' + (asList ? ' aslist' : ''), el('div', { class: 'titled' }, el('h2', { textContent: t('vault') }), items.length > 0 && el('div', { class: 'views', role: 'group', 'aria-label': t('viewsLabel') }, viewAs('tiles', 'tilesView'), viewAs('list', 'listView'))),
+  dialog('vault inbox' + (asList ? ' aslist' : ''), el('div', { class: 'titled' }, el('h2', { textContent: t('vault') }), items.length > 0 && el('div', { class: 'views', role: 'group', 'aria-label': t('viewsLabel') }, viewAs('list', 'listView'), viewAs('tiles', 'tilesView'))),
     tabbed && el('div', { class: 'disktabs', role: 'group', 'aria-label': t('disksLabel') }, tab(null, items), ...disks.map(([name, list]) => tab(name, list))),
     el('div', { class: 'safe' + (again && !reopened ? ' still' : '') + (many || asList ? ' many' : '') + (asList ? ' list' : '') }, el('div', { class: 'top' }),
       items.length ? el('div', { class: 'inside' }, find, heads, ...groups.map(([name, list]) => el('section', { class: 'disk' }, groups.length > 1 && el('h3', {}, el('b', { textContent: name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
@@ -842,7 +842,7 @@ async function settingsDialog(at) {
       field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), '', el('span', { class: 'unit' }, dup, 'MB'))]],
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
       ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
-      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['tiles', t('tilesView'), icon('tiles')], ['list', t('listView'), icon('list')]])),
+      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['list', t('listView'), icon('list')], ['tiles', t('tilesView'), icon('tiles')]])),
       vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'outlined', 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }, icon('scan'), t('findGo')), 'quiet')]],
     ['keys', 'keyboard', t('keys'), keyMap()],
   ];
