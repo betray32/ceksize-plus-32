@@ -85,7 +85,7 @@
       "appimage": "1.0.3"
     },
     "linux": {
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "Utility",
       "synopsis": "See what fills your disk",
       "target": [
