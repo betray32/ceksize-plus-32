@@ -17,7 +17,7 @@ function el(tag, props = {}, ...kids) {
 const PATHS = {
   hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
-  look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
@@ -75,7 +75,7 @@ const events = {
   },
   // A disk was connected, or is gone.
   disks(m) {
-    if (!S.rootPath) drawDisks(m.list, true); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
+    vols = m.list; diskButton(); if (!S.rootPath) drawDisks(m.list, true); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
     if (m.added.length || m.removed.length) toast([...m.added.map((v) => t('diskIn', name(v))), ...m.removed.map((v) => t('diskOut', name(v)))].join('. '));
   },
   dupes(m) { const n = $('#dupebar'); if (n) { n.firstChild.style.width = percentWidth(m.read / (m.total || 1)); $('#dupestage').textContent = t('dupes' + m.stage); } },
@@ -143,7 +143,7 @@ async function goHome() {
   visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
-  const list = await ask('volumes'); if (!S.rootPath) drawDisks(list);
+  const list = vols = await ask('volumes'); if (!S.rootPath) drawDisks(list);
   const rec = cfg.recent.slice(0, 5);
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
@@ -522,6 +522,24 @@ function placeMenu(e, d) {
     ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([d]))[0])], null, ['folderPlus', t(d.id === S.focus ? 'newFolder' : 'newInside'), () => makeFolder(d.id)]].filter((x) => x !== false));
 }
 const MENU = $('#menu'); MENU.popover = 'manual';
+// The disk being looked at, next to the path, and a menu to go to another one without passing by the start.
+let vols = [], diskWasOpen = false;
+const bare = (p) => p.replace(/(.)[\\/]$/, '$1');
+function diskNow() {
+  const fold = (p) => (info.platform === 'linux' ? p : p.toLowerCase()), root = fold(bare(S.rootPath)), sep = info.platform === 'win32' ? '\\' : '/';
+  return vols.filter((v) => { const d = fold(bare(v.path)); return root === d || root.startsWith(d === '/' ? d : d + sep); }).sort((a, b) => b.path.length - a.path.length)[0];
+}
+// Its name is shown only if it adds something to the path that follows.
+function diskButton() { const b = $('#disk'), v = S.rootPath ? diskNow() : null; b.title = b.ariaLabel = t('keyDisk'); b.replaceChildren(icon('disk'), ...(v?.name ? [el('span', { textContent: v.name })] : []), icon('down', 'small')); }
+async function diskMenu() {
+  if (!S.rootPath) return; const asked = ask('volumes').then((l) => { vols = l; }, () => {});
+  await Promise.race([asked, new Promise((r) => setTimeout(r, vols.length ? 250 : 2000))]);   // a disk that is slow to answer does not hold the menu
+  if (!S.rootPath || $('#dialog').open) return;
+  const now = diskNow(), r = $('#disk').getBoundingClientRect();
+  const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : v.name }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
+  openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
+  $('#menu .now')?.focus();
+}
 function openMenu(e, items) {
   const m = MENU; tooltip(); if (m.isConnected && m.matches(':popover-open')) m.hidePopover();
   ($('#dialog').open ? $('#dialog') : document.body).append(m); m.showPopover();   // above an open dialog, too
@@ -802,8 +820,9 @@ function status(ms) {
   s.replaceChildren(...parts);
 }
 function controls() {
-  const on = !!S.rootPath; for (const id of ['up', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
-  $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan');
+  const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
+  $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
+  if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
 }
 function query(text) { $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
 // The star keeps the diagram on screen as the one every folder opens with.
@@ -825,7 +844,7 @@ function applyConfig() {
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
   controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
 }
-$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = () => { if (!diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -838,6 +857,7 @@ addEventListener('keydown', async (e) => {
   }
   if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
   if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { e.preventDefault(); return diskMenu(); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }

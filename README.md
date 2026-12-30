@@ -67,6 +67,7 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | --- | --- |
 | Arrows, Enter | Move, expand, go in |
 | Backspace or Alt+Up, Alt+Home | Up one folder, back to the start |
+| Ctrl+L | Change disk |
 | Alt+Left, Alt+Right, or the side buttons of the mouse | Back and forward between folders |
 | 1 to 6, Ctrl+1 to 6 | Change the diagram, change the list |
 | Ctrl+D | Always open with this diagram |
