@@ -10,6 +10,7 @@ import { Vault, within } from './vault.js';
 import * as hider from './hide.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
+import { macMenu } from './menu.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
 import { volumes } from '../engine/volumes.js';
@@ -131,7 +132,12 @@ const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error
 
 let splashed = false;
 on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, kde: process.platform === 'linux' && isKde(), version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
-on('settings', (patch) => { saveSettings(patch); return settings; });
+on('settings', (patch, w) => {
+  const was = language(), chosen = settings.lang; saveSettings(patch);
+  if (settings.lang !== chosen) for (const o of windows.values()) if (o !== w) o.win.webContents.send('language', settings.lang);
+  if (language() !== was) { applyMenu(); fileMenu(async () => { if ((await integration.status()).enabled) await integration.set(true, language()); }).catch((e) => console.error('could not rename the menu entry:', e.message)); }
+  return settings;
+});
 // Asked without stopping the windows: a disk that went away without notice, or a network folder, may never answer.
 const isFolder = (p) => Promise.race([fs.promises.stat(p).then((s) => s.isDirectory(), () => false), new Promise((r) => setTimeout(r, 6000, false))]);
 on('scanned', async (root, w) => {
@@ -246,7 +252,7 @@ on('save-png', async ({ name, bytes }, w) => {
   return !!filePath;
 });
 on('integration', async (enable) => {
-  if (typeof enable === 'boolean') await integration.set(enable, language());
+  if (typeof enable === 'boolean') await fileMenu(() => integration.set(enable, language()));
   return integration.status();
 });
 on('elevate', async (_, w) => {
@@ -260,7 +266,11 @@ on('elevate', async (_, w) => {
   if (code === 0) app.quit(); else app.requestSingleInstanceLock();
   return code === 0;
 });
-const language = () => (settings.lang !== 'auto' ? settings.lang : app.getLocale().startsWith('es') ? 'es' : 'en');
+// Changes to the entry in the file manager, one after the other.
+let menuJob = Promise.resolve();
+const fileMenu = (change) => { const job = menuJob.then(change); menuJob = job.catch(() => {}); return job; };
+const applyMenu = () => Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(macMenu(language())) : null);
+const language = () => (['en', 'es'].includes(settings.lang) ? settings.lang : app.getLocale().startsWith('es') ? 'es' : 'en');
 
 // ---------- start ----------
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -281,7 +291,7 @@ else {
     coverAll();   // in case the app ended without closing
     nativeTheme.themeSource = look();
     protocol.handle('ceksize', serve);
-    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    applyMenu();
     app.setAppUserModelId('com.betray32.ceksize');
     createWindow(early ?? folderFromArgs(process.argv));
   });

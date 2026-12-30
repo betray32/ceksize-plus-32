@@ -1,6 +1,6 @@
 import { CATEGORIES } from '/shared/categories.js';
 import { badName } from '/shared/names.js';
-import { t, num, bytes, percent, date, setup, spanish } from './i18n.js';
+import { t, num, bytes, percent, date, setup, languageOf, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
 import { KEYS, KEY_GROUPS, keyName } from './keys.js';
@@ -101,8 +101,13 @@ async function start(root) {
     busy(null); notice(); controls(); status(); await refresh(true);
   } catch (e) {
     if (token !== S.token) return;
-    S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', e.message));
+    S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', reason(e)));
   }
+}
+// Why something failed. The system says it in English, so the usual reasons have their own words.
+function reason(e) {
+  const why = /EACCES|EPERM/.test(e.message) ? 'whyDenied' : /ENOENT/.test(e.message) ? 'whyGone' : /EBUSY/.test(e.message) ? 'whyBusy' : /ENOSPC/.test(e.message) ? 'whyFull' : e.message === 'not a folder' ? 'notFolder' : null;
+  return why ? t(why) : e.message;
 }
 // Going to look at a folder of the vault: what was on screen waits, and one click brings it back as it was.
 let visit = null;
@@ -144,6 +149,9 @@ async function goHome() {
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
   const list = vols = await ask('volumes'); if (!S.rootPath) drawDisks(list);
+  drawRecent();
+}
+function drawRecent() {
   const rec = cfg.recent.slice(0, 5);
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
@@ -827,7 +835,7 @@ async function settingsDialog(at) {
   // A choice among a few, all in sight. The arrows move through it, as in any group of radio buttons.
   const pick = (key, cls, options) => el('div', { class: 'pick ' + cls, role: 'radiogroup', 'aria-label': t(key) }, ...options.map(([v, label, art]) => {
     const r = el('input', { type: 'radio', name: 'set-' + key, value: String(v), checked: cfg[key] === v });
-    r.onchange = async () => { await save({ [key]: v }); applyConfig(); if (key === 'lang') { await settingsDialog('again'); $('#dialog [name=set-lang]:checked')?.focus(); } };
+    r.onchange = async () => { await save({ [key]: v }); if (key === 'lang') speak(); else applyConfig(); };
     return el('label', {}, r, art, el('span', { textContent: label }));
   }));
   const field = (label, help, control, cls = '') => el('div', { class: 'field-row ' + cls }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), control);
@@ -855,7 +863,7 @@ async function settingsDialog(at) {
   el('button', { class: 'icon shut', title: t('close'), 'aria-label': t('close'), onclick: closeDialog }, icon('erase')));
   show(settingsAt, true);
 }
-async function exportCsv(filesToo) { const file = await host.call('save-as', { name: 'ceksize', ext: 'csv' }); if (!file) return; try { toast(t('exported', num(await ask('exportCsv', { id: S.focus, file, filesToo })))); } catch (e) { toast(e.message); } }
+async function exportCsv(filesToo) { const file = await host.call('save-as', { name: 'ceksize', ext: 'csv' }); if (!file) return; try { toast(t('exported', num(await ask('exportCsv', { id: S.focus, file, filesToo })))); } catch (e) { toast(t('exportFailed', reason(e))); } }
 async function exportPng() {
   const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel'); x.fillRect(0, 0, c.width, c.height); x.drawImage(canvas, 0, 0);
   const blob = await new Promise((r) => c.toBlob(r)); if (await host.call('save-png', { name: 'ceksize-' + cfg.view, bytes: new Uint8Array(await blob.arrayBuffer()) })) toast(t('saved'));
@@ -881,7 +889,25 @@ function starView() {
   const on = cfg.view === cfg.defaultView, b = $('#star'); b.replaceChildren(icon('star')); b.setAttribute('aria-pressed', String(on)); b.title = b.ariaLabel = t(on ? 'isDefault' : 'makeDefault', t(cfg.view));
   b.onclick = () => { if (cfg.view === cfg.defaultView) return toast(t('isDefault', t(cfg.view))); save({ defaultView: cfg.view }); starView(); toast(t('isDefault', t(cfg.view))); };
 }
-function applyConfig() {
+// Another language: a beam of light crosses the window and leaves everything behind it in the new one.
+async function speak() {
+  if (languageOf(cfg, info.locale) === document.documentElement.lang) return;
+  const beam = el('div', { id: 'beam', 'aria-hidden': 'true' }), plain = calm() || document.hidden;
+  const change = async () => {
+    const d = $('#dialog'), panel = () => d.querySelector('.panel:not([hidden])'), open = d.matches('.settings[open]'), top = open && panel().scrollTop, chosen = document.activeElement?.name === 'set-lang';
+    const drawn = applyConfig(false);
+    if (open) {
+      await settingsDialog('again'); if (panel()) panel().scrollTop = top; if (chosen) $('#dialog [name=set-lang]:checked')?.focus({ preventScroll: true });
+      for (const a of d.getAnimations({ subtree: true })) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();   // it was open already
+    }
+    await Promise.race([drawn, new Promise((r) => setTimeout(r, 900))]);   // the screen stands still until then
+    if (!plain) { $('#beam')?.remove(); document.body.append(beam); }
+  };
+  if (plain) return change();
+  const turned = document.startViewTransition(change); turned.ready.catch(() => {});   // skipped when another one starts
+  await turned.finished.catch((e) => console.error(e)); beam.remove();
+}
+function applyConfig(animate = true) {
   setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
@@ -893,7 +919,10 @@ function applyConfig() {
   const drop = (id, key, opts, label) => { const s = $(id); s.ariaLabel = label; s.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = () => { S.sort = null; save({ [key]: s.value }); applyConfig(); }; };
   drop('#colorby', 'colorBy', [['kind', t('byKind')], ['age', t('byAge')]], t('byKind')); drop('#metric', 'metric', [['alloc', t('alloc')], ['size', t('size')], ['count', t('count')]], t('measure'));
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
-  controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
+  controls(); tabs(); status();
+  if (S.rootPath) { visitBar(); if (S.root && !S.scanning) notice(); return refresh(animate); }
+  if (animate || !vols.length) return goHome();
+  drawRecent(); return drawDisks(vols);
 }
 $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
@@ -942,7 +971,7 @@ let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', async (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (!f) return; const p = host.pathOf(f); if (await host.call('is-folder', p)) start(p); else toast(t('scanError', t('notFolder'))); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop()); if (S.rootPath) diagram(false); });
-host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
+host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('language', (lang) => { cfg.lang = lang; speak(); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
 
 info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); { const v = await host.call('vault'); vaultOk = v.supported; $('#vault').hidden = !vaultOk; }
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.

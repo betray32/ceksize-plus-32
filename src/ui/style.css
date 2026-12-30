@@ -92,8 +92,8 @@ h1 { font-size: calc(38px * var(--type)); line-height: 1.1; font-weight: 720; fo
 
 /* lists */
 #list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 6px; container-type: inline-size; }
-.head, .row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 58px 72px 94px; align-items: center; }
-.flat .head, .flat .row { grid-template-columns: minmax(0, 1fr) 84px 94px; }
+.head, .row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 58px 72px 108px; align-items: center; }
+.flat .head, .flat .row { grid-template-columns: minmax(0, 1fr) 84px 108px; }
 @container (max-width: 560px) { .full .head, .full .row { grid-template-columns: minmax(0, 1fr) 84px 58px 72px; } .full .c-date { display: none; } }
 @container (max-width: 440px) { .full .head, .full .row { grid-template-columns: minmax(0, 1fr) 84px 58px; } .full .c-files { display: none; } }
 .head { flex: none; border-bottom: 1px solid var(--line); padding: 0 18px 0 8px; } .head button { text-align: right; padding: 4px 6px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .head button:first-child { text-align: left; } .head [aria-sort] { color: var(--ink); font-weight: 650; }
@@ -284,7 +284,7 @@ dialog.make .bad { min-height: 20px; margin: 8px 0 4px; color: #ff9ab2; font-siz
 /* The vault as a list: one row per folder, with what it holds */
 .titled { position: relative; } .titled .views { position: absolute; right: 0; top: -4px; display: flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid #ffffff24; background: #0a1650; } .views button { padding: 5px 8px; border-radius: 7px; color: #a9bce6; } .views .i { display: block; width: 18px; height: 18px; } .views button:hover { color: #fff; background: #ffffff1f; } .views [aria-pressed=true], .views [aria-pressed=true]:hover { background: #12dcff; color: #021038; }
 dialog.vault.aslist { width: min(960px, 94vw); } .list .inside { padding-top: 12px; gap: 6px; } .safe.list ul { display: block; margin: 0; } .safe.list .disk + .disk { margin-top: 12px; }
-.list .heads, .safe.list .tile:not(.missing) { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 84px 100px 84px 30px 98px; align-items: center; column-gap: 10px; padding-inline: 10px 6px; }
+.list .heads, .safe.list .tile:not(.missing) { display: grid; grid-template-columns: 34px minmax(0, 1fr) 76px 84px 108px 84px 30px 98px; align-items: center; column-gap: 10px; padding-inline: 10px 6px; }
 .list .heads { position: sticky; top: -12px; z-index: 1; padding-block: 6px; border-bottom: 1px solid #ffffff24; background: #040a38f2; color: #a9bce6; font-size: calc(12.5px * var(--type)); } .list #vaultfind { position: static; } .list .heads { padding-inline: 11px 7px; } .list .state, .heads > span { padding-left: 10px; } .heads button { padding: 2px 0; color: inherit; text-align: right; font-weight: 600; white-space: nowrap; } .heads button:hover, .heads .on { color: #fff; } .heads .wide { grid-column: 1 / 3; text-align: left; } .heads .on::after { content: ' ↑'; } .heads .on.down::after { content: ' ↓'; }
 .safe.list .tile { min-height: 50px; padding-block: 5px; border-width: 0 0 1px; border-color: #ffffff14; border-radius: 8px; background: linear-gradient(90deg, #12b4ff2b, #12dcff1a) 0 0 / var(--part, 0%) 100% no-repeat; transition: background-size .5s cubic-bezier(.2, .8, .2, 1), background-color .15s; } .safe.list .tile:hover { background-color: #ffffff14; } .safe.list .tile.shown { background-color: #12dcff14; }
 .list .what span { direction: rtl; text-align: left; } .list .missing .what span { direction: ltr; } .list .cell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: #dbe9ff; } .list .c-date, .list .state { color: #a9bce6; } .list .state { font-size: calc(12.5px * var(--type)); white-space: nowrap; } .list .shown .state { color: #7feaff; font-weight: 640; } .list .counting .cell { animation: wait 1s ease-in-out infinite alternate; } @keyframes wait { from { opacity: .3; } }
@@ -336,3 +336,12 @@ dialog.settings { width: min(820px, 94vw); height: min(560px, 90vh); max-height:
 /* Something hardly ever needed: a small line at the foot of its section */
 .panel:not([hidden]):has(.quiet) { display: flex; flex-direction: column; } .panel > * { flex: none; } .panel .field-row.quiet { margin-top: auto; padding-block: 12px 0; border: 0; } .quiet b { font-size: calc(12.5px * var(--type)); font-weight: 560; color: var(--ink2); } .quiet small { font-size: calc(12px * var(--type)); }
 .outlined { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 13px 6px 10px; border-radius: 8px; color: var(--ink); font-weight: 620; border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line)); background: color-mix(in srgb, var(--accent) 13%, transparent); transition: background .15s, border-color .15s, box-shadow .15s; } .outlined .i { width: 17px; height: 17px; color: var(--accent); } .outlined:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 14px var(--glow); }
+
+/* Changing the language: the new one is uncovered behind a beam of light. Both move with the same curve. */
+#beam { position: fixed; inset: 0 auto 0 0; width: 240px; pointer-events: none; view-transition-name: beam; background: linear-gradient(90deg, #12dcff00, #0a86ff38 34%, #12dcffa0 48.5%, #f2feff 49.6% 50.4%, #12dcffa0 51.5%, #0a86ff1c 60%, #12dcff00 78%); }
+::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: uncover .95s cubic-bezier(.6, 0, .25, 1) both; mix-blend-mode: normal; }
+::view-transition-group(beam) { animation: sweep .95s cubic-bezier(.6, 0, .25, 1) both; } ::view-transition-old(beam) { display: none; } ::view-transition-new(beam) { animation: beam .95s linear both; }
+@keyframes uncover { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes sweep { from { transform: translateX(-120px); } to { transform: translateX(calc(100vw - 120px)); } }
+@keyframes beam { 0%, 100% { opacity: 0; } 12%, 72% { opacity: 1; } }
