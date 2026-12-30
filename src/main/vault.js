@@ -124,7 +124,7 @@ export class Vault {
     const was = new Set(list.filter((i) => i.shown)); for (const i of list) i.shown = true;
     try { this.save(); } catch (e) { for (const i of list) i.shown = was.has(i); throw e; }
     let failed = 0;                                 // written down first: whatever happens next, they get hidden again
-    for (const i of list) try { this.hider.uncover(this.at(i)); } catch { failed++; i.shown = false; }
+    for (const i of list) try { this.hider.uncover(this.at(i)); } catch { failed++; i.shown = was.has(i); }   // it may have been in sight already
     if (failed) this.save(); return failed;
   }
   cover(paths) {

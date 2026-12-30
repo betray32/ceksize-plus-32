@@ -472,12 +472,12 @@ function ring(r) {
 let checkTurn = 0;
 async function drawCheck(first) {
   const mine = ++checkTurn, state = S.check, box = $('#checkup'), r = await ask('checkup', { id: S.focus }); if (mine !== checkTurn || state !== S.check || !state) return;
-  const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, name = base(S.focusInfo.name) || S.rootPath;
+  const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, after = disk && bytes(disk.free + (r.safe || win)), name = base(S.focusInfo.name) || S.rootPath;
   const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
   const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, el('strong', { textContent: percent(win / (r.total || 1)) }), el('span', { textContent: t('ofThis') }))),
-    el('div', { class: 'say' }, el('h2', { textContent: win ? t('canWin', bytes(win)) : t('allClean') }), el('p', { textContent: win ? t('canWinText', name) : t('allCleanText', name) }),
+    el('div', { class: 'say' }, el('h2', { textContent: r.safe ? t('canWinSafe', bytes(r.safe)) : win ? t('canWin', bytes(win)) : t('allClean') }), el('p', { textContent: r.safe && r.review ? t('canWinMore', bytes(r.review)) : win ? t('canWinText', name) : t('allCleanText', name) }),
       win ? el('ul', { class: 'legend' }, ...[['sure', r.safe], ['review', r.review]].filter(([, v]) => v).map(([k, v]) => el('li', { class: k }, el('b', { textContent: bytes(v) }), el('span', { textContent: t(k === 'sure' ? 'safeSum' : 'reviewSum') })))) : null,
-      disk && el('p', { class: 'after' }, icon('disk'), el('span', { textContent: win ? t('diskAfter', bytes(disk.free), bytes(disk.free + win)) : t('free', bytes(disk.free), bytes(disk.total)) }))));
+      disk && el('p', { class: 'after' }, icon('disk'), el('span', { textContent: win && after !== bytes(disk.free) ? t('diskAfter', bytes(disk.free), after) : t('free', bytes(disk.free), bytes(disk.total)) }))));
   const places = (title, text, list, most) => { const max = r.most[0].alloc || 1; return el('section', { class: 'heap ' + (most ? 'most' : 'least') }, el('h3', {}, icon(most ? 'up' : 'less'), t(title)), el('ol', {}, ...list.map((d, i) => el('li', { style: `--i:${i}` }, el('button', { 'data-key': title + d.id, title: d.path, onclick: () => (d.dir ? focusOn(d.id) : reveal(d)) }, el('i', { class: 'fill', style: `width:${percentWidth(d.alloc / max)}` }), kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) })), el('span', { class: 'v' }, el('b', { textContent: amount(d) }), el('small', { textContent: percent(d.alloc / (r.total || 1)) })))))), text && el('p', { textContent: text })); };
   const card = (g, i) => {
     const off = state.off.get(g.key) ?? new Set(g.safe ? [] : g.items.map((d) => d.path)); state.off.set(g.key, off); const bin = g.key === 'bin', opened = state.open === g.key;
@@ -490,9 +490,9 @@ async function drawCheck(first) {
     const all = el('input', { type: 'checkbox', 'data-key': g.key + '-all' }), boxes = g.items.map((d) => el('input', { type: 'checkbox', checked: !off.has(d.path), 'data-key': g.key + d.id, 'aria-label': d.name, onchange: (e) => { if (e.currentTarget.checked) off.delete(d.path); else off.add(d.path); count(); } }));
     const count = () => { const on = g.items.filter((d) => !off.has(d.path)); all.checked = on.length === g.items.length; all.indeterminate = on.length > 0 && !all.checked; go.disabled = !on.length; go.replaceChildren(icon('trash'), on.length ? t('sendN', num(on.length), bytes(on.reduce((a, d) => a + d.alloc, 0))) : t('sendNone')); };
     all.onchange = () => { g.items.forEach((d, k) => { boxes[k].checked = all.checked; if (all.checked) off.delete(d.path); else off.add(d.path); }); count(); }; count();
-    const rows = g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, bin ? null : boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
+    const rows = g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, bin ? null : boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: bin ? t('g_bin') : d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
     return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
-      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', onclick: () => openItem(g.items[0]) }, icon('open'), t('openBin')) : go))));
+      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', onclick: () => (info.platform === 'win32' ? host.call('open-bin') : openItem(g.items[0])) }, icon('open'), t('openBin')) : go))));
   };
   const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
   box.ariaLabel = t('checkup'); box.classList.toggle('enter', !!first);
@@ -500,6 +500,8 @@ async function drawCheck(first) {
     r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null,
     r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more));
   box.scrollTop = top; if (first) box.querySelector('.leave').focus({ preventScroll: true }); else if (held) box.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
+  const lost = () => { if (S.check && document.activeElement === document.body) box.querySelector('.leave')?.focus({ preventScroll: true }); };   // what had it is gone
+  if ($('#dialog').open) $('#dialog').addEventListener('close', () => setTimeout(lost), { once: true }); else lost();
 }
 
 // ---------- selection and actions ----------
@@ -754,15 +756,14 @@ function modePicker(deep, items) {
     const safe = $('#dialog .safe'); if (!safe) return; lesson();
     const say = el('span', { textContent: t('modeChanging') }), cover = el('div', { class: 'changing', role: 'status' }, loader(120), say), since = performance.now();
     for (const b of $('#dialog').querySelectorAll('button, input')) b.disabled = true; safe.append(cover); modeTold = (m) => { say.textContent = t('modeProgress', num(m.done + 1), num(m.total)); };
-    let failed = null; try { failed = await host.call('vault-mode', to); } catch { /* told below */ } finally { modeTold = () => {}; }
+    let failed = null, moves = []; try { ({ failed, moves } = await host.call('vault-mode', to)); } catch { /* told below */ } finally { modeTold = () => {}; }
     if (items.length) await new Promise((r) => setTimeout(r, Math.max(0, (calm() ? 0 : 900) - (performance.now() - since))));   // long enough to be seen
-    const now = await host.call('vault-list').catch(() => null);
-    if (now) follow(items.map((d) => [d.at, now.find((x) => x.path === d.path)?.at ?? d.at]));
+    follow(moves);   // also with the vault locked in the meantime
     if (cover.isConnected) { await vaultList(failed === null ? t('modeFailed') : failed ? t('modeSome', num(failed)) : t(to ? 'modeDeepDone' : 'modeFinderDone')); $('#dialog .modes [aria-checked=true]')?.focus(); lesson(); }
   };
   const ask = (to, b) => {
     if (to === deep) return; if (!to || !items.some((d) => !d.missing)) return go(to); lesson();
-    vaultAsks({ art: chest(false), title: t('modeAsk'), text: [el('p', { textContent: t('modeAskText') }), el('p', { textContent: t('modeAskCase') }), el('p', { class: 'where', textContent: items[0].name + ' → ' + items[0].name + '.noindex' })], no: t('cancel'), yes: t('modeAskYes'), back: b, act: () => go(to) });
+    const one = items.find((d) => !d.missing).name; vaultAsks({ art: chest(false), title: t('modeAsk'), text: [el('p', { textContent: t('modeAskText') }), el('p', { textContent: t('modeAskCase') }), el('p', { class: 'where', textContent: one + ' → ' + one + '.noindex' })], no: t('cancel'), yes: t('modeAskYes'), back: b, act: () => go(to) });
   };
   const buttons = MODES.map(([to, mode, art, good, bad]) => el('button', { role: 'radio', 'aria-checked': String(to === deep), tabIndex: to === deep ? 0 : -1, 'aria-description': [...lines(mode, 'Good', good), ...lines(mode, 'Bad', bad), t(mode + 'Case')].join(' '), onclick: (e) => ask(to, e.currentTarget), onmouseenter: (e) => lesson(e.currentTarget, to, mode, good, bad), onmouseleave: () => lesson(), onfocus: (e) => { if (e.currentTarget.matches(':focus-visible')) lesson(e.currentTarget, to, mode, good, bad); }, onblur: () => lesson() }, icon(art), el('span', { textContent: t(mode + 'Mode') })));
   return el('div', { class: 'modes' }, el('span', { textContent: t('modeLabel') }), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('modeLabel'), onkeydown: (e) => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); buttons.find((b) => b !== document.activeElement)?.focus(); } }, ...buttons));
@@ -811,7 +812,7 @@ async function vaultList(note, reopened) {
     !d.missing && eye(d),
     el('div', { class: 'acts' }, ...(asList && !d.missing ? [scanIt(d), openIt(d)] : []), el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
       ...(asList || d.missing ? [] : [scanIt(d), openIt(d)])));
-  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; if (r.added.length) vaultDisk = null; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length) visitStale(); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
+  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; if (r.added.length) vaultDisk = null; vaultList(r.asked > r.added.length ? (r.taken.length === r.asked - r.added.length ? t('keepTaken', base(r.taken[0])) : t('keepFailed', num(r.asked - r.added.length))) : undefined); if (r.added.length) visitStale(); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
   const again = $('#dialog .safe'), at = $('#dialog .inside')?.scrollTop ?? 0, typing = document.activeElement?.id === 'vaultfind';
   // The same button keeps the focus after drawing again.
   const flips = () => [...document.querySelectorAll('#dialog .flip')], was = document.activeElement, li = was?.closest('#dialog .tile'), nth = flips().indexOf(was), part = ['eye', 'out', 'go', 'look'].find((c) => was?.classList.contains(c));
@@ -901,7 +902,7 @@ async function hideItems(list) {
   const token = S.token; toast(t('hiding'));
   const paths = await pathsOf(list), r = await host.call('vault-add', paths); cfg.recent = r.recent; if (r.added.length) visitStale();
   const gone = list.filter((_, i) => r.added.includes(paths[i])), bad = list.length - gone.length;
-  toast(bad ? t('keepFailed', num(bad)) : t('kept', list.length === 1 ? list[0].name : t('items', num(list.length))));
+  toast(bad ? (r.taken.length === bad ? t('keepTaken', base(r.taken[0])) : t('keepFailed', num(bad))) : t('kept', list.length === 1 ? list[0].name : t('items', num(list.length))));
   if (token !== S.token || !gone.length) return;
   S.root = (await ask('remove', { ids: gone.map((d) => d.id) })).root; S.sel.clear(); S.cursor = -1; S.dupes = null; status(); refresh(false);
 }

@@ -138,3 +138,8 @@ test('another program keeps downloading into a hidden folder', { skip: !hider.su
   if (process.platform === 'linux') assert.equal(dot.list(p, true), true);
   await hider.show(p, state);
 });
+test('a folder in sight that cannot be shown again is still known to be in sight', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-sight-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); let fail = false;
+  const v = new Vault({ file: path.join(d, 'v.json'), hider: { hide: async () => ({}), cover() {}, uncover() { if (fail) throw new Error('denied'); } } }); await v.setPassword('1234'); await v.add(d);
+  v.uncover([d]); fail = true; assert.equal(v.uncover([d]), 1); assert.equal(v.shown, 1); v.cover(); assert.equal(v.shown, 0);
+});

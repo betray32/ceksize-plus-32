@@ -197,7 +197,8 @@ test('a place that turns out to be another disk during the scan is left out', as
   const counter = new SharedArrayBuffer(4); new Int32Array(counter)[0] = 1;
   const w = new Worker(new URL('../src/engine/scan-worker.js', import.meta.url), { workerData: { counter, sep: path.sep, skip: [], omit: [], exclude: [] } });
   const next = () => new Promise((r) => w.once('message', r)); await next(); w.postMessage({ skip: [path.join(d, 'usb').toLowerCase()] });
-  const out = next(); w.postMessage([0, d]); assert.equal((await out).n, 3); w.postMessage(null);
+  t.after(() => w.terminate()); let n = 0;   // on a busy computer it comes in several answers
+  for (let left = [0, d]; left.length;) { const out = next(); w.postMessage(left); const r = await out; n += r.n; left = r.left; } assert.equal(n, 3); w.postMessage(null);
 });
 test('disks are listed, and one that comes or goes is told', { timeout: 20000 }, async (t) => {
   const list = await volumes(); assert.ok(list.length > 0 && list.every((v) => v.total > 0 && v.path));

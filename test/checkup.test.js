@@ -54,12 +54,17 @@ test('the heaviest places are the ones that say something', () => {
   assert.deepEqual(r.least.map((d) => d.name), ['Library', 'Applications', 'Users']);
 });
 test('a checkup on Windows, on an empty folder and after a removal', () => {
-  const w = tree('C:\\', { Windows: { Temp: { a: [900, 900] } }, Users: { ana: { AppData: { Local: { Temp: { t: [70, 1] }, App: { 'x.bin': [900, 900] } } }, Downloads: { 'setup.msi': [80, 1] }, Videos: { 'v.mp4': [600, 800] } } } }, '\\'), r = run(w);
-  assert.deepEqual(names(r, 'caches'), ['t']); assert.deepEqual(names(r, 'installers'), ['setup.msi']); assert.deepEqual(names(r, 'old'), ['v.mp4']); assert.equal(r.groups.length, 3);
+  const w = tree('C:\\', { Windows: { Temp: { a: [900, 900] } }, Users: { ana: { AppData: { Local: { Temp: { t: [70, 8], busy: [70, 1] }, App: { 'x.bin': [900, 900] } } }, Downloads: { 'setup.msi': [80, 1] }, Videos: { 'v.mp4': [600, 800] } } }, '$Recycle.Bin': { 'S-1': { r: [40, 2] } }, XboxGames: { 'g.pak': [900, 900] }, Tool: { 'Tool.exe': [2, 900], 'a.dll': [2, 900], 'big.bin': [500, 900], 'package.json': [1, 900], node_modules: { x: [30, 900] } } }, '\\'), r = run(w);
+  assert.deepEqual(names(r, 'caches'), ['t']); assert.deepEqual(names(r, 'installers'), ['setup.msi']); assert.deepEqual(names(r, 'old'), ['v.mp4']); assert.deepEqual(names(r, 'bin'), ['$Recycle.Bin']); assert.equal(r.groups.length, 4);
+  assert.ok(!r.most.some((d) => d.path.includes('node_modules\\')));
   const e = run(tree('/x', {})); assert.deepEqual([e.total, e.safe, e.review, e.groups, e.most, e.least], [0, 0, 0, [], [], []]);
   const s = MAC(), before = run(s).review; s.remove(find(s, '/Users/ana/Movies/trip.mov')); s.aggregate(); assert.equal(run(s).review, before - 5000 * MB);
 });
 test('a home folder that the system keeps in one of its places', () => {
   const what = { home: { ana: { Downloads: { 'a.iso': [30, 1] }, Videos: { 'v.mp4': [300, 800] } } }, lib: { 'x.img': [300, 800] } }, opts = { now: NOW, home: '/var/home/ana' };
   for (const s of [tree('/', { var: what }), tree('/var', what), tree('/var/home/ana', what.home.ana)]) { const r = checkup(s, 0, opts); assert.deepEqual([names(r, 'installers'), names(r, 'old')], [['a.iso'], ['v.mp4']], s.rootPath); }
+});
+test('installers and the libraries of a project', () => {
+  const r = run(tree('/', { Users: { ana: { Downloads: { 'setup.exe': [30, 1] }, web: { 'package.json': [1, 1], node_modules: { a: { i: [90, 1] } } } } } }));
+  assert.deepEqual(names(r, 'installers'), ['setup.exe']); assert.ok(!r.most.some((d) => d.name === 'a'));
 });

@@ -155,6 +155,7 @@ on('mount', (device) => mounting.mount(device));
 on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) vault.cover(list); }));
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
+on('open-bin', () => { if (process.platform === 'win32') spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
 on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
 // Null when the folder was made, or why not.
@@ -189,20 +190,20 @@ const OPEN_FOR = 5 * 60_000;
 const coverAll = () => { try { if (vault?.shown) vault.cover(); } catch (e) { console.error('could not hide the vault again:', e.message); } };
 const needOpen = (w) => { if (!(w.vaultUntil > Date.now())) throw new Error('locked'); w.vaultUntil = Date.now() + OPEN_FOR; };
 async function keep(paths) {
-  const added = [];
+  const added = [], taken = [];
   for (const p of paths) {
     try {
       const s = fs.lstatSync(p);
       if (!s.isDirectory() || protectedReason(p, { home: app.getPath('home') })) throw new Error('protected');
       await vault.add(p); added.push(p);
-    } catch (e) { console.error('could not hide a folder:', e.message); }   // the page sees that it is not in the answer
+    } catch (e) { if (e.message === 'taken') taken.push(p); console.error('could not hide a folder:', e.message); }   // the page sees that it is not in the answer
   }
   if (added.length) saveSettings({ recent: settings.recent.filter((r) => !added.some((p) => within(p, path.resolve(r)))) });
-  return { added, recent: settings.recent };
+  return { added, taken, recent: settings.recent };
 }
 on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown, modes: !!hider.bury, deep: vault.deep }));
-// macOS: whether folders are also hidden from Spotlight. Resolves with how many could not be changed.
-on('vault-mode', async (deep, w) => { needOpen(w); const failed = await vault.setDeep(deep === true, (m) => { if (!w.win.isDestroyed()) w.win.webContents.send('mode-progress', m); }); w.vaultUntil = Date.now() + OPEN_FOR; return failed; });
+// macOS: whether folders are also hidden from Spotlight. Resolves with how many could not be changed, and where each one was and is.
+on('vault-mode', async (deep, w) => { needOpen(w); const was = vault.items.map((i) => [i, vault.at(i)]), failed = await vault.setDeep(deep === true, (m) => { if (!w.win.isDestroyed()) w.win.webContents.send('mode-progress', m); }); if (w.vaultUntil) w.vaultUntil = Date.now() + OPEN_FOR; return { failed, moves: was.map(([i, at]) => [at, vault.at(i)]) }; });   // locked meanwhile, it stays locked
 on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
 on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) { w.vaultUntil = Date.now() + OPEN_FOR; await vault.suit(); } return r; });   // a disk that was away may be back
 on('vault-lock', (_, w) => { w.vaultUntil = 0; w.finding?.stop(); });
