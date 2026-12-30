@@ -23,7 +23,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
-- **Keeps a secret vault.** Folders you put in it disappear from Explorer or Finder, from Windows Search and from CekSize+ until you enter your password.
+- **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you enter your password.
 - **Previews** images, video, audio and text with the space bar.
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
@@ -47,7 +47,7 @@ Download the installer from [Releases](https://github.com/betray32/ceksize-plus-
 sudo apt install ./CekSizePlus-*-linux-*.deb
 ```
 
-There is also an `.AppImage` that needs no installing: make it executable and open it. Prefer the `.deb` on Ubuntu 24.04 or later, which does not let an AppImage use Chromium's sandbox, so the app starts without that layer of protection. *Scan with CekSize+* can be added to Files from the app's settings and appears under *Scripts*. The secret vault is not available on Linux, and scans there ask about files one by one, so they are slower.
+There is also an `.AppImage` that needs no installing: make it executable and open it. Prefer the `.deb` on Ubuntu 24.04 or later, which does not let an AppImage use Chromium's sandbox, so the app starts without that layer of protection. *Scan with CekSize+* can be added to Files from the app's settings and appears under *Scripts*. Scans on Linux ask about files one by one, so they are slower.
 
 ## Why it is fast
 
@@ -109,7 +109,9 @@ attrib -h -s "C:\path\to\folder"        # Windows
 chflags nohidden /path/to/folder        # macOS
 ```
 
-On macOS, Spotlight can still find the files inside.
+On Ubuntu, delete the folder's name from the file called `.hidden` next to it.
+
+On macOS, Spotlight can still find the files inside. On Ubuntu the vault lists the folder's name in that `.hidden` file, so nothing is renamed, but Ctrl+H in Files shows it, and so do the terminal and programs that ignore the file.
 
 ## Good to know
 

@@ -41,7 +41,7 @@ function extensionId(name) {
 let base = '';
 function sink(name, k, s, a, t) {
   if (exclude.size && exclude.has(name.toLowerCase())) return;
-  if (k === DIR && omit.size && omit.has((base + name).toLowerCase())) return;
+  if (k === DIR && omit.size && omit.has(process.platform === 'linux' ? base + name : (base + name).toLowerCase())) return;
   if (n === cap) {
     cap *= 2;
     size = grow(size, cap); alloc = grow(alloc, cap); mtime = grow(mtime, cap);
@@ -61,6 +61,7 @@ function sink(name, k, s, a, t) {
 
 parentPort.on('message', (stack) => {
   if (!stack) { parentPort.close(); return; }
+  if (stack.skip) { for (const p of stack.skip) skip.add(p); return; }
   // stack: [id, path, id, path, ...]
   n = 0; nameLen = 0; dirs = []; newExts = [];
   const until = performance.now() + SLICE_MS;
@@ -69,7 +70,7 @@ parentPort.on('message', (stack) => {
     const start = n;
     subdirs = [];
     base = dir.endsWith(sep) ? dir : dir + sep;
-    const status = list(dir, sink);
+    const status = skip.size && id !== 0 && skip.has(dir.toLowerCase()) ? 0 : list(dir, sink);   // it may have become another disk since it was found
     const count = n - start;
     const first = count ? Atomics.add(counter, 0, count) : 0;
     dirs.push(id, first, count, status);

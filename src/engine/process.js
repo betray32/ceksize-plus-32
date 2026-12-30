@@ -6,7 +6,7 @@ import { scan } from './scanner.js';
 import * as layouts from './layouts.js';
 import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
-import { volumes } from './volumes.js';
+import { volumes, watchDisks } from './volumes.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
@@ -118,5 +118,5 @@ export async function handle({ id, method, args }) {
 process.parentPort?.once('message', (e) => {
   port = e.ports[0];
   port.on('message', async (m) => port.postMessage(await handle(m.data)));
-  port.start();
+  port.start(); watchDisks((d) => send('disks', d));
 });

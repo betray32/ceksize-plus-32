@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import { execFileSync } from 'node:child_process';
+import { volumes, watchDisks } from '../src/engine/volumes.js';
 import { handle } from '../src/engine/process.js';
 import { rows } from '../src/engine/queries.js';
 import { Store } from '../src/engine/store.js';
@@ -187,4 +190,21 @@ test('a folder is measured without touching the scan on screen', async (t) => {
   await call('scan', { root: path.join(d, 'a') }); assert.equal((await call('measure', { path: path.join(d, 'b') })).files, 3);
   assert.equal((await call('describe', { id: 0 })).files, 0); await assert.rejects(call('measure', { path: path.join(d, 'no') }));
   const one = call('measure', { path: d }); await call('stopMeasure'); assert.equal(await one, null);
+});
+test('a place that turns out to be another disk during the scan is left out', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-skip-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  for (const n of ['usb', 'mine']) { fs.mkdirSync(path.join(d, n)); fs.writeFileSync(path.join(d, n, 'f'), 'x'); }
+  const counter = new SharedArrayBuffer(4); new Int32Array(counter)[0] = 1;
+  const w = new Worker(new URL('../src/engine/scan-worker.js', import.meta.url), { workerData: { counter, sep: path.sep, skip: [], omit: [], exclude: [] } });
+  const next = () => new Promise((r) => w.once('message', r)); await next(); w.postMessage({ skip: [path.join(d, 'usb').toLowerCase()] });
+  const out = next(); w.postMessage([0, d]); assert.equal((await out).n, 3); w.postMessage(null);
+});
+test('disks are listed, and one that comes or goes is told', { timeout: 20000 }, async (t) => {
+  const list = await volumes(); assert.ok(list.length > 0 && list.every((v) => v.total > 0 && v.path));
+  if (process.platform !== 'win32') return;
+  const letter = [...'YXWVU'].find((l) => !fs.existsSync(l + ':\\')), d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-disk-')), told = []; if (!letter) return;
+  const stop = watchDisks((m) => told.push(m), 100), wait = async (n) => { for (let i = 0; i < 80 && told.length < n; i++) await new Promise((r) => setTimeout(r, 100)); };
+  t.after(() => { stop(); try { execFileSync('subst.exe', [letter + ':', '/D'], { stdio: 'ignore' }); } catch { /* gone */ } fs.rmSync(d, { recursive: true, force: true }); });
+  await new Promise((r) => setTimeout(r, 500)); execFileSync('subst.exe', [letter + ':', d]); await wait(1); assert.deepEqual(told[0]?.added.map((v) => v.path), [letter + ':\\']);
+  execFileSync('subst.exe', [letter + ':', '/D']); await wait(2); assert.deepEqual(told[1]?.removed.map((v) => v.path), [letter + ':\\']); assert.equal(told[1].list.length, list.length);
 });

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, protocol, safeStorage, shell, utilityProcess, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -128,14 +128,16 @@ const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error
 let splashed = false;
 on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
 on('settings', (patch) => { saveSettings(patch); return settings; });
-on('scanned', (root, w) => {
-  try { if (!fs.statSync(root).isDirectory()) return null; } catch { return null; }
+// Asked without stopping the windows: a disk that went away without notice, or a network folder, may never answer.
+const isFolder = (p) => Promise.race([fs.promises.stat(p).then((s) => s.isDirectory(), () => false), new Promise((r) => setTimeout(r, 6000, false))]);
+on('scanned', async (root, w) => {
+  const mine = w.asking = {}, ok = await isFolder(root); if (!ok || mine !== w.asking) return null;
   w.root = path.resolve(root); w.folder = root; w.win.setTitle(`${path.basename(root) || root} - CekSize+`);
   if (!vault.items.some((i) => within(i.path, w.root))) saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
   return settings.recent;
 });
-on('is-folder', (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
-on('home', (_, w) => { w.root = w.folder = null; w.win.setTitle('CekSize+'); });
+on('is-folder', isFolder);
+on('home', (_, w) => { w.asking = null; w.root = w.folder = null; w.win.setTitle('CekSize+'); });
 on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['openDirectory'] })).filePaths[0] ?? null);
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
@@ -234,6 +236,7 @@ else {
     const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable();
     vault = new Vault({ file: path.join(app.getPath('userData'), 'vault.json'), hider,
       ...(sealed && { seal: (s) => safeStorage.encryptString(s).toString('base64'), unseal: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }) });
+    powerMonitor.on('shutdown', coverAll);   // macOS and Linux
     coverAll();   // in case the app ended without closing
     nativeTheme.themeSource = look();
     protocol.handle('ceksize', serve);

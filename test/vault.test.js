@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Vault, within } from '../src/main/vault.js';
 import * as hider from '../src/main/hide.js';
+import * as dot from '../src/main/dot-hidden.js';
 import { scan } from '../src/engine/scanner.js';
 
 const temp = (t) => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-vault-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
@@ -109,4 +110,13 @@ test('an accent written in two ways is the same password', async (t) => {
 });
 test('a folder that was hidden before stays hidden when taken out', { skip: !hider.supported }, async (t) => {
   const p = path.join(temp(t), 'x'); fs.mkdirSync(p); hider.cover(p); const state = await hider.hide(p); assert.ok(state.before); await hider.show(p, state); assert.ok((await hider.hide(p)).before); hider.uncover(p);
+});
+test('Linux: the .hidden file gets one name, keeps the others, and goes when empty', (t) => {
+  const d = temp(t), file = path.join(d, '.hidden'), p = path.join(d, 'Mi carpeta ñ'), text = () => fs.readFileSync(file, 'latin1'); fs.mkdirSync(p); const mine = Buffer.from('Mi carpeta ñ').toString('latin1');
+  assert.equal(dot.list(p, true), false); assert.equal(dot.list(p, true), true); assert.equal(text(), mine + '\n'); dot.list(p, false); assert.equal(fs.existsSync(file), false);
+  fs.writeFileSync(file, 'snap\nold \xe9', 'latin1'); dot.list(p, true); assert.equal(text(), 'snap\nold \xe9\n' + mine + '\n'); dot.list(p, false); assert.equal(text(), 'snap\nold \xe9\n');
+  assert.throws(() => dot.list(path.join(d, 'no'), true)); dot.list(p, true); fs.rmdirSync(p); dot.tidy(p, { before: 1 }); assert.ok(text().includes(mine)); dot.tidy(p, { before: 0 }); assert.ok(!text().includes(mine)); dot.tidy(path.join(d, 'x', 'y'), null);
+});
+test('Linux: the vault leaves out of a scan only the folder with that exact name', { skip: process.platform !== 'linux' }, async (t) => {
+  const d = temp(t); fs.mkdirSync(path.join(d, 'Fotos')); fs.mkdirSync(path.join(d, 'fotos')); assert.equal((await scan(d, { omit: [path.join(d, 'Fotos')] }).done).store.dirs[0], 1);
 });

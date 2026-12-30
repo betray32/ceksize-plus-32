@@ -2,13 +2,15 @@
 //   Windows: the hidden and system attributes, which Explorer leaves out even with "Hidden items" on,
 //            plus a rule for Windows Search, which otherwise still finds the files inside. No administrator needed.
 //   macOS:   the hidden flag. Spotlight may still find what is inside.
+//   Linux:   its name in a .hidden file next to it (dot-hidden.js).
 import { createRequire } from 'node:module';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { literal } from './protect.js';
+import * as dot from './dot-hidden.js';
 
 const run = promisify(execFile), require = createRequire(import.meta.url);
-export const supported = ['win32', 'darwin'].includes(process.platform);
+export const supported = ['win32', 'darwin', 'linux'].includes(process.platform);
 
 const UF_HIDDEN = 0x8000;   // macOS
 const HIDDEN = 2, SYSTEM = 4, SETTABLE = 0x31a7, NORMAL = 0x80, NONE = 0xffffffff;
@@ -55,16 +57,20 @@ async function search(p, out) {
 }
 
 export async function hide(p) {
+  if (process.platform === 'linux') return { before: dot.list(p, true) ? 1 : 0, findable: true };
   if (process.platform === 'darwin') { const { stdout } = await run('/usr/bin/stat', ['-f', '%f', p]), before = +stdout & UF_HIDDEN; await run('/usr/bin/chflags', ['-h', 'hidden', p]); return { before, findable: true }; }
   const before = mark(p, HIDDEN | SYSTEM), rule = await search(p, true);
   return { before, rule, findable: rule === 'failed' };
 }
 export async function show(p, state) {
+  if (process.platform === 'linux') { dot.list(p, !!state?.before); return; }
   if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', state?.before ? 'hidden' : 'nohidden', p]); return; }
   mark(p, state?.before ?? 0);
   if (state?.rule === 'rule') await search(p, false);
 }
 // For a while, without leaving the vault. Only the file manager is told, so it is instant; the search rule stays.
-const flip = (p, hidden) => { if (process.platform === 'darwin') execFileSync('/usr/bin/chflags', ['-h', hidden ? 'hidden' : 'nohidden', p], { stdio: 'ignore' }); else mark(p, hidden ? HIDDEN | SYSTEM : 0); };
+const flip = (p, hidden) => { if (process.platform === 'linux') dot.list(p, hidden); else if (process.platform === 'darwin') execFileSync('/usr/bin/chflags', ['-h', hidden ? 'hidden' : 'nohidden', p], { stdio: 'ignore' }); else mark(p, hidden ? HIDDEN | SYSTEM : 0); };
 export const cover = (p) => flip(p, true);
 export const uncover = (p) => flip(p, false);
+// For a folder that is gone and leaves the vault.
+export const tidy = (p, state) => { if (process.platform === 'linux') dot.tidy(p, state); };

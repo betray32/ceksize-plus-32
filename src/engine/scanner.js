@@ -22,16 +22,20 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
     omit: omit.map((s) => s.toLowerCase()),
     exclude: exclude.map((s) => s.trim().toLowerCase()).filter(Boolean),
   };
+  if (process.platform === 'linux') workerData.omit = omit;   // there, a and A are two folders
   const started = performance.now();
   let queue = [0, root], idle = [], busy = 0, timer, finished = false, native = false;
   const workers = [];
   let settle, fail;
   const done = new Promise((a, b) => { settle = a; fail = b; });
 
+  // A disk that is connected meanwhile stays out too.
+  const mounts = process.platform === 'linux' && root === '/' && setInterval(() => { const now = elsewhere(readMounts()).map((s) => s.toLowerCase()); for (const w of workers) w.postMessage({ skip: now }); }, 1000);
+
   const finish = (cancelled) => {
     if (finished) return;
     finished = true;
-    clearInterval(timer);
+    clearInterval(timer); clearInterval(mounts);
     // Ask, never terminate(): killing a thread while it loads its native library aborts the process.
     for (const w of workers) w.postMessage(null);
     store.aggregate();
@@ -61,7 +65,7 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
       idle.push(w);
       dispatch();
     });
-    w.on('error', (e) => { if (!finished) { finished = true; clearInterval(timer); for (const x of workers) if (x !== w) x.postMessage(null); fail(e); } });
+    w.on('error', (e) => { if (!finished) { finished = true; clearInterval(timer); clearInterval(mounts); for (const x of workers) if (x !== w) x.postMessage(null); fail(e); } });
     workers.push(w);
   };
 

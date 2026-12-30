@@ -11,7 +11,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-profile-')), data = p
 const env = { ...process.env, CEKSIZE_PROFILE: profile, XDG_DATA_HOME: data };
 const app = spawn(exe, [`--remote-debugging-port=${PORT}`, folder], { stdio: 'inherit', env, detached: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let failed = false;
+let failed = false, atEnd = () => {};
 try {
   let page;
   for (let i = 0; i < 120 && !page; i++) { try { page = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((x) => x.type === 'page'); } catch { /* starting */ } if (!page) await wait(250); }
@@ -36,11 +36,37 @@ try {
   assert.equal(spawnSync('sh', ['-n', path.join(scripts, name)]).status, 0); console.log('Files script:', name);
   await js(`${box}.click()`); await wait(700); assert.deepEqual(fs.readdirSync(scripts), [], 'the script stays behind');
 
+  // The vault: Files must stop listing the folder. gio lists as Files does.
+  const holder = path.join(profile, 'holder'), secret = path.join(holder, 'Mi carpeta ñ'); fs.mkdirSync(secret, { recursive: true }); fs.mkdirSync(path.join(holder, 'other')); fs.writeFileSync(path.join(secret, 'a'), 'x');
+  const listed = () => execFileSync('gio', ['list', holder], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } }).split('\n').filter(Boolean).sort(), call = (...a) => js(`return await host.call(${a.map((x) => JSON.stringify(x)).join()})`);
+  assert.equal(await js(`return document.querySelector('#vault').hidden`), false, 'no vault button'); assert.equal(listed().length, 2);
+  await call('scanned', holder); await call('vault-create', 'only-a-test'); assert.equal((await call('vault-add', [secret])).added.length, 1); assert.deepEqual(listed(), ['other']);
+  await call('vault-show', [secret]); assert.equal(listed().length, 2); await call('vault-hide'); assert.deepEqual(listed(), ['other']);
+  assert.equal(await call('vault-remove', secret), true); assert.equal(listed().length, 2); assert.ok(!fs.existsSync(path.join(holder, '.hidden')));
+  await call('vault-add', [secret]); await call('vault-show', [secret]); assert.equal(listed().length, 2); atEnd = () => { assert.deepEqual(listed(), ['other'], 'still shown after closing'); console.log('vault: hidden from Files, and again after closing'); };
+
+  // A disk that is connected with the app open, stops answering during a scan, and goes. Not a loop device: those are taken for snaps.
+  if (process.env.TRY_DISK) {
+    const sudo = (...a) => execFileSync('sudo', a, { encoding: 'utf8' }).trim(), image = path.join(profile, 'disk.img'), place = '/mnt/cekusb';
+    fs.writeFileSync(image, ''); fs.truncateSync(image, 64 << 20); execFileSync('mkfs.ext4', ['-q', image]); const loop = sudo('losetup', '--find', '--show', image);
+    sudo('dmsetup', 'create', 'cekusb', '--table', `0 ${(64 << 20) / 512} linear ${loop} 0`); sudo('mkdir', '-p', place);
+    const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await js(`return !!(${code})`)) return; await wait(200); } assert.fail(what); }, disk = `document.querySelector('.vol[data-path="${place}"]')`;
+    try {
+      await js(`document.querySelector('#home').click()`); await until(`document.querySelector('.vol')`, 'no disks'); assert.equal(await js(`return !!${disk}`), false);
+      sudo('mount', '/dev/mapper/cekusb', place); sudo('sh', '-c', `mkdir -p ${place}/a/b && echo x > ${place}/a/b/c && sync && umount ${place} && mount /dev/mapper/cekusb ${place}`);
+      await until(disk, 'the new disk is not listed'); sudo('dmsetup', 'suspend', '--noflush', '--nolockfs', 'cekusb');
+      await js(`${disk}.click()`); await wait(1500); const t0 = Date.now(); await js('return 1'); await js(`document.querySelector('#home').click()`); await until(`!document.querySelector('#start').hidden && document.querySelector('.vol')`, 'stuck on a disk that does not answer'); console.log('disk that does not answer: left in', Date.now() - t0, 'ms');
+      sudo('dmsetup', 'resume', 'cekusb'); await wait(1000); await until(disk, 'the disk did not come back'); await js(`${disk}.click()`); await until(`[...document.querySelectorAll('.row b')].some((b) => b.textContent === 'a')`, 'the disk was not scanned');
+      await js(`document.querySelector('#home').click()`); await wait(1500); sudo('umount', '-l', place); await until(`!${disk}`, 'the disk is still listed'); console.log('disk: seen, scanned and gone');
+    } finally { for (const a of [['dmsetup', 'resume', 'cekusb'], ['umount', '-l', place], ['dmsetup', 'remove', '--retry', 'cekusb'], ['losetup', '-d', loop]]) try { execFileSync('sudo', a, { stdio: 'ignore', timeout: 10000 }); } catch { /* done already */ } }
+  }
+
   const lines = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('--type=renderer') && l.includes('CekSize'));
   console.log('renderers:', lines.length, ' without sandbox:', lines.filter((l) => l.includes('--no-sandbox')).length);
   if (process.env.NEED_SANDBOX) assert.ok(lines.length && !lines.some((l) => l.includes('--no-sandbox')), 'running without the sandbox');
   ws.close();
 } catch (e) { failed = true; console.error(e); }
 try { process.kill(-app.pid, 'SIGTERM'); } catch { /* gone */ }
-await wait(1500); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+await wait(2500); try { if (!failed) atEnd(); } catch (e) { failed = true; console.error(e); }
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 process.exit(failed ? 1 : 0);

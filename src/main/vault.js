@@ -94,6 +94,7 @@ export class Vault {
     this.leaving.add(item);                         // nothing may hide it from here on, or it would be hidden and forgotten
     try {
       if (there) { item.shown = true; this.save(); await this.hider.show(item.path, item.state ?? UNKNOWN); }   // if the app ends now, the next start hides it again
+      else this.hider.tidy?.(item.path, item.state);
       this.items = this.items.filter((i) => i !== item); this.save();
     } catch (e) { item.shown = before; throw e; } finally { this.leaving.delete(item); }
     return there;

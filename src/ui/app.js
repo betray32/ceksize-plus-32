@@ -73,6 +73,11 @@ const events = {
     S.root = m.root; status(m.ms); busy(t('filesN', num(m.root.files)), bytes(m.root.alloc)); if (m.root.alloc > 0) $('#busy').classList.add('corner');
     if (!S.live) { S.live = true; refresh(false).finally(() => { S.live = false; }); }
   },
+  // A disk was connected, or is gone.
+  disks(m) {
+    if (!S.rootPath) drawDisks(m.list); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
+    if (m.added.length || m.removed.length) toast([...m.added.map((v) => t('diskIn', name(v))), ...m.removed.map((v) => t('diskOut', name(v)))].join('. '));
+  },
   dupes(m) { const n = $('#dupebar'); if (n) { n.firstChild.style.width = percentWidth(m.read / (m.total || 1)); $('#dupestage').textContent = t('dupes' + m.stage); } },
 };
 const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
@@ -138,13 +143,17 @@ async function goHome() {
   visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
-  const list = await ask('volumes');
-  $('#volumes').replaceChildren(...list.map((v) => el('button', { class: 'vol', onclick: () => start(v.path) },
+  const list = await ask('volumes'); if (!S.rootPath) drawDisks(list);
+  const rec = cfg.recent.slice(0, 5);
+  $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
+}
+function drawDisks(list) {
+  const at = [...$('#volumes').children].indexOf(document.activeElement), path = document.activeElement?.dataset.path;
+  $('#volumes').replaceChildren(...list.map((v) => el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
     el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) }))));
-  const rec = cfg.recent.slice(0, 5);
-  $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
+  if (at >= 0) [...$('#volumes').children].find((b) => b.dataset.path === path)?.focus();
 }
 function notice() {
   const n = $('#notice'), d = S.root.deniedCount;
@@ -525,7 +534,7 @@ const MANY = 6;
 // The padlock in the bar has a dot while something from the vault can be seen.
 function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
 async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
-function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
+function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(info.platform === 'linux' ? /^(?:\/run)?\/media\/[^/]+\/([^/]+)|^\/mnt\/([^/]+)/ : /^\/Volumes\/([^/]+)/); return v ? v[1] ?? v[2] : info.platform === 'linux' ? 'Linux' : 'Mac'; }
 const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
 function vaultForm(title, text, inputs, action, submit, ...more) {
   const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
@@ -546,7 +555,7 @@ function askPassword(title, text, action, method, next) {
 async function openVault(pending) {
   const v = await host.call('vault'); if (v.broken) return toast(t('vaultBroken'));
   const go = async () => { if (pending) await hideItems(pending); vaultList(); };
-  if (!v.exists) return askPassword(t('vaultNew'), t(info.platform === 'darwin' ? 'vaultIntroMac' : 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
+  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
@@ -606,7 +615,7 @@ async function vaultList(note, reopened) {
     b.disabled = false;
   };
   // The app would lose track of a folder that is still hidden somewhere, so this takes a second click.
-  const forget = (d) => (e) => { const b = e.currentTarget; if (b.dataset.sure) return act('vault-remove', d, '')(e); b.dataset.sure = 1; b.lastChild.textContent = t('offListSure'); vaultNote(t('offListWarn')); };
+  const forget = (d) => (e) => { const b = e.currentTarget; if (b.dataset.sure) return act('vault-remove', d, '')(e); b.dataset.sure = 1; b.lastChild.textContent = t('offListSure'); vaultNote(t(info.platform === 'linux' ? 'offListWarnLinux' : 'offListWarn')); };
   const small = (name, label, onclick, props = {}) => el('button', { class: 'icon', title: label, 'aria-label': label, onclick, ...props }, icon(name));
   const confirmOut = (d) => (e) => {
     const b = e.currentTarget; vaultAsks({ art: rising(), title: t('outAsk', d.name), text: [el('p', { class: 'where', textContent: d.path }), el('p', { textContent: t('outText') })], no: t('outNo'), yes: t('takeOut'), back: b, act: () => act('vault-remove', d, t('showing'))({ currentTarget: b }) });

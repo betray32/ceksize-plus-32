@@ -4,20 +4,20 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readMounts, disks } from './mounts.js';
 
-const soon = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(no, ms, new Error('timeout')))]);
-
-let label = () => '';
+let label = () => '', letters = null;
 if (process.platform === 'win32') {
   try {
     const k = createRequire(import.meta.url)('koffi').load('kernel32.dll');
     const f = k.func('int __stdcall GetVolumeInformationW(str16 root, _Out_ uint8_t *name, uint32_t len, void *a, void *b, void *c, void *d, uint32_t e)');
+    const drives = k.func('uint32_t __stdcall GetLogicalDrives()'); letters = () => { const bits = drives(); return Array.from({ length: 24 }, (_, i) => i + 2).filter((i) => bits >>> i & 1).map((i) => String.fromCharCode(65 + i) + ':\\'); };
     label = (root) => { const b = Buffer.alloc(522); return f(root, b, 261, null, null, null, null, 0) ? b.toString('utf16le').split('\0')[0] : ''; };
   } catch { /* names are optional */ }
 }
 
-export async function volumes() {
+// Where the disks are, without touching any of them.
+function places() {
   let roots;
-  if (process.platform === 'win32') roots = Array.from({ length: 24 }, (_, i) => String.fromCharCode(67 + i) + ':\\');
+  if (process.platform === 'win32') roots = letters?.() ?? Array.from({ length: 24 }, (_, i) => String.fromCharCode(67 + i) + ':\\');
   else if (process.platform === 'linux') roots = disks(readMounts());
   else {
     const dir = '/Volumes';
@@ -25,12 +25,42 @@ export async function volumes() {
     try { list = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name)); } catch { /* none */ }
     roots = ['/', ...list];
   }
-  const found = await Promise.all(roots.map(async (root) => {
+  return roots;
+}
+
+// A disk that does not answer is left out, and asked only once until it does: each question keeps a thread waiting.
+const asked = new Map(); let late = false;
+function space(root, ms) {
+  let q = asked.get(root);
+  if (!q) { q = { slow: false }; q.answer = fs.promises.statfs(root).finally(() => { asked.delete(root); if (q.slow) late = true; }); q.answer.catch(() => {}); asked.set(root, q); }
+  return Promise.race([q.answer, new Promise((_, no) => setTimeout(() => { q.slow = true; no(new Error('timeout')); }, ms))]);
+}
+
+export async function volumes() {
+  const found = await Promise.all(places().map(async (root) => {
     try {
-      const s = await soon(fs.promises.statfs(root), 1500);
+      const s = await space(root, 1500);
       const total = s.blocks * s.bsize;
       return total ? { path: root, name: process.platform === 'win32' ? label(root) : root === '/' ? '' : path.basename(root), total, free: s.bavail * s.bsize } : null;
     } catch { return null; }
   }));
   return found.filter(Boolean);
+}
+
+// Tells when a disk appears or goes. Only the list of places is looked at, so sleeping disks are left alone.
+export function watchDisks(tell, every = 2000) {
+  const look = () => { try { return places().join('\n'); } catch { return was; } };
+  let was = '', known = null, busy = false; was = look();
+  const first = volumes().then((l) => { known ??= l; });
+  const timer = setInterval(async () => {
+    const is = look(); if (busy || (is === was && !late)) return;
+    busy = true; was = is; late = false;
+    try {
+      await first; const list = await volumes(), there = is.split('\n'), has = (l, v) => l.some((x) => x.path === v.path);
+      const added = list.filter((v) => !has(known, v)), removed = known.filter((v) => !there.includes(v.path));
+      known = [...list, ...known.filter((v) => there.includes(v.path) && !has(list, v))];   // one that is only slow has not gone
+      if (added.length || removed.length) tell({ list: known, added, removed });
+    } finally { busy = false; }
+  }, every);
+  timer.unref(); return () => clearInterval(timer);
 }
