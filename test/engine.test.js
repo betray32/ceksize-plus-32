@@ -1,0 +1,123 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { scan } from '../src/engine/scanner.js';
+import { getLister, fsLister, agrees } from '../src/engine/listers.js';
+import { squarify, treemap, partition, bubbles, branches } from '../src/engine/layouts.js';
+import * as q from '../src/engine/queries.js';
+import { duplicates } from '../src/engine/duplicates.js';
+import { protectedReason } from '../src/main/protect.js';
+
+let root, store;
+const put = (p, size, fill = 1) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(size, fill)); };
+const find = (rel) => { let r = -1; store.walk(0, (i) => { if (store.path(i) === path.join(root, rel)) r = i; }); return r; };
+
+before(async () => {
+  root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ceksize-test-'));
+  put('video/film.mp4', 300000); put('video/copy of film.mp4', 300000); put('video/other.mp4', 300000, 2);
+  put('música ñandú 日本/tema 🎸.wav', 120000);
+  put('code/a/b/c/deep.js', 5000); put('code/index.js', 7000); put('no extension', 10);
+  put('.hidden', 20);
+  fs.mkdirSync(path.join(root, 'empty/nested/inside'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'secret')); put('secret/skipme/x.txt', 9);
+  for (let i = 0; i < 3000; i++) put(`many/file number ${i}.txt`, 1);
+  fs.symlinkSync(path.join(root, 'video'), path.join(root, 'link to video'), 'junction');
+  store = (await scan(root, { threads: 4 }).done).store;
+});
+after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+test('the native lister is in use on Windows and macOS and agrees with Node', () => {
+  const { list, native } = getLister();
+  if (process.platform !== 'linux') assert.equal(native, true);
+  for (const d of ['', 'video', 'música ñandú 日本', 'many', 'empty/nested/inside']) {
+    if (d === '') continue;
+    assert.ok(agrees(list, path.join(root, d)), d);
+  }
+  assert.equal(list(path.join(root, 'does not exist'), () => {}), 1);
+});
+
+test('totals match an independent walk', () => {
+  let files = 0, dirs = 0, size = 0;
+  const visit = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isSymbolicLink()) continue; if (e.isDirectory()) { dirs++; visit(p); } else { files++; size += fs.statSync(p).size; } } };
+  visit(root);
+  assert.deepEqual([store.files[0], store.dirs[0], store.size[0]], [files, dirs, size]);
+  assert.ok(store.alloc[0] >= 1000000);
+});
+
+test('names and paths survive accents, emoji and spaces', () => assert.ok(find('música ñandú 日本/tema 🎸.wav') > 0));
+test('junctions and symlinks are listed but not followed', () => { const i = find('link to video'); assert.equal(q.describe(store, i).link, true); assert.equal(store.count[i], 0); });
+
+test('one thread and many threads agree', async () => {
+  const one = (await scan(root, { threads: 1 }).done).store;
+  assert.deepEqual([one.files[0], one.dirs[0], one.size[0], one.alloc[0]], [store.files[0], store.dirs[0], store.size[0], store.alloc[0]]);
+});
+
+test('excluded names are left out, and are not reported as empty folders', async () => {
+  const s = (await scan(root, { exclude: ['SkipMe'] }).done).store;
+  assert.equal(s.files[0], store.files[0] - 1);
+  assert.deepEqual(q.emptyFolders(s, 0).map((e) => e.name), ['empty']);
+});
+
+test('squarify fills the area exactly without overlaps', () => {
+  const v = [50, 30, 10, 5, 3, 2], boxes = [];
+  squarify(v, 0, 0, 200, 100, (i, x, y, w, h) => boxes.push({ i, x, y, w, h }));
+  assert.equal(boxes.length, 6);
+  for (const b of boxes) {
+    assert.ok(Math.abs(b.w * b.h - v[b.i] * 200) < 1e-6);
+    assert.ok(b.x >= -1e-9 && b.y >= -1e-9 && b.x + b.w <= 200 + 1e-6 && b.y + b.h <= 100 + 1e-6);
+    for (const c of boxes) if (c !== b) assert.ok(b.x + b.w <= c.x + 1e-6 || c.x + c.w <= b.x + 1e-6 || b.y + b.h <= c.y + 1e-6 || c.y + c.h <= b.y + 1e-6);
+  }
+});
+
+test('diagrams describe the tree', () => {
+  assert.ok(treemap(store, 0, { width: 800, height: 600 }).boxes.length > 0);
+  const p = partition(store, 0, {}).slices;
+  for (let i = 0; i < p.length; i += 4) assert.ok(p[i] >= 0 && p[i + 1] <= 1 + 1e-9);
+  const b = bubbles(store, 0, {}).circles;
+  for (let i = 0; i < b.length; i += 6) assert.ok(Math.hypot(b[i], b[i + 1]) + b[i + 2] <= 1.0001);
+  const t = branches(store, 0, { metric: 'size' });
+  assert.equal(t.kids[0].name, 'video');
+});
+
+test('kinds, ages, largest and search', () => {
+  const k = q.kinds(store, 0, { metric: 'size' });
+  assert.equal(k.cats.find((c) => c.name === 'video').value, 900000);
+  assert.equal(k.cats.reduce((a, c) => a + c.value, 0), store.size[0]);
+  assert.equal(q.ages(store, 0, { metric: 'size' }).buckets.reduce((a, b) => a + b.value, 0), store.size[0]);
+  assert.equal(q.largest(store, 0, { metric: 'size', limit: 3 }).length, 3);
+  assert.equal(q.search(store, 0, { text: 'film *.mp4', metric: 'size' }).found, 2);
+  assert.equal(q.search(store, 0, { text: '*.mp4 >1mb', metric: 'size' }).found, 0);
+  assert.deepEqual([q.parseQuery('>1.5gb').min, q.parseQuery('<10kb').max], [1.5 * 1024 ** 3, 10240]);
+});
+
+test('duplicates compares content, not just size, and ignores hard links', async () => {
+  fs.linkSync(path.join(root, 'video/other.mp4'), path.join(root, 'video/hardlink.mp4'));
+  const s = (await scan(root).done).store;
+  const g = await duplicates(s, 0, { min: 1000 });
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].files.map((f) => f.name).sort(), ['copy of film.mp4', 'film.mp4']);
+});
+
+test('removing a folder updates every ancestor', async () => {
+  const s = (await scan(root).done).store;
+  let id; s.walk(0, (i) => { if (s.name(i) === 'many') id = i; });
+  const before = [s.files[0], s.dirs[0], s.size[0]];
+  assert.equal(s.remove(id), true);
+  assert.equal(s.remove(id), false);
+  assert.deepEqual([s.files[0], s.dirs[0], s.size[0]], [before[0] - 3000, before[1] - 1, before[2] - 3000]);
+  s.aggregate();
+  assert.equal(s.files[0], before[0] - 3000);
+});
+
+test('unreadable root is reported, not thrown', () => assert.equal(fsLister(path.join(root, 'nope'), () => {}), 1));
+
+test('protected places', () => {
+  const win = (p) => protectedReason(p, { platform: 'win32', home: 'C:\\Users\\ana', env: { SystemRoot: 'C:\\Windows', SystemDrive: 'C:', ProgramFiles: 'C:\\Program Files' } });
+  for (const p of ['C:\\', 'D:\\', 'c:\\windows', 'C:\\Windows\\System32\\x.dll', 'C:\\Users', 'C:\\Users\\Ana', 'C:\\Users\\ana\\AppData', 'C:\\Program Files', 'D:\\System Volume Information\\x', 'C:\\pagefile.sys', 'C:\\Windows\\..\\Windows', 'foo']) assert.ok(win(p), p);
+  for (const p of ['C:\\Users\\ana\\Downloads\\x.zip', 'D:\\games', 'C:\\Program Files\\Old App', 'C:\\Windows.old2']) assert.equal(win(p), null, p);
+  const mac = (p) => protectedReason(p, { platform: 'darwin', home: '/Users/ana', env: {} });
+  for (const p of ['/', '/System/Library', '/Users', '/Users/ana', '/Users/ana/Library', '/Applications', '/usr']) assert.ok(mac(p), p);
+  for (const p of ['/Users/ana/Movies', '/Applications/Old.app', '/Volumes/USB/x']) assert.equal(mac(p), null, p);
+});

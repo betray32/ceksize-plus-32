@@ -1,0 +1,36 @@
+// Folders the app refuses to delete, whatever the user clicks. Their contents can still be deleted,
+// except for the ones that belong to the operating system.
+import path from 'node:path';
+
+export function protectedReason(target, { platform = process.platform, home, env = process.env } = {}) {
+  const P = platform === 'win32' ? path.win32 : path.posix;
+  if (!P.isAbsolute(target)) return 'relative';
+  const norm = (p) => { const r = P.resolve(p); return platform === 'linux' ? r : r.toLowerCase(); };
+  const t = norm(target);
+  if (t === norm(P.parse(t).root)) return 'drive';
+  const within = (dir) => t === norm(dir) || t.startsWith(norm(dir) + P.sep);
+  const contains = (dir) => norm(dir).startsWith(t + P.sep);
+
+  let system, exact;
+  if (platform === 'win32') {
+    const drive = env.SystemDrive ?? 'C:';
+    system = [env.SystemRoot ?? drive + '\\Windows', drive + '\\Recovery', drive + '\\Boot', drive + '\\EFI'];
+    exact = [env.ProgramFiles ?? drive + '\\Program Files', env['ProgramFiles(x86)'] ?? drive + '\\Program Files (x86)', env.ProgramData ?? drive + '\\ProgramData', drive + '\\Users'];
+    if (['system volume information', '$recycle.bin'].includes(t.split('\\')[1])) return 'system';
+    if (/^[a-z]:\\(pagefile|hiberfil|swapfile)\.sys$/.test(t)) return 'system';
+  } else if (platform === 'darwin') {
+    system = ['/System', '/bin', '/sbin', '/usr/bin', '/usr/lib', '/usr/sbin', '/usr/libexec', '/usr/share', '/private/etc', '/private/var/db', '/dev'];
+    exact = ['/Applications', '/Library', '/Users', '/Volumes', '/private', '/private/var', '/usr', '/opt'];
+  } else {
+    system = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/sbin', '/sys', '/usr'];
+    exact = ['/home', '/opt', '/root', '/var', '/mnt', '/media'];
+  }
+  if (system.some((d) => within(d) || contains(d))) return 'system';
+  if (exact.some((d) => t === norm(d) || contains(d))) return 'system';
+  if (home) {
+    if (t === norm(home) || contains(home)) return 'home';
+    const inHome = platform === 'win32' ? ['AppData', 'AppData\\Local', 'AppData\\Roaming'] : platform === 'darwin' ? ['Library', 'Library/Application Support'] : ['.config', '.local'];
+    if (inHome.some((d) => t === norm(P.join(home, d)))) return 'home';
+  }
+  return null;
+}

@@ -1,0 +1,125 @@
+// Lists and summaries over a Store.
+import fs from 'node:fs';
+import path from 'node:path';
+import { F_DIR, F_LINK, F_DENIED } from './store.js';
+import { weigher } from './layouts.js';
+import { CATEGORIES } from '../shared/categories.js';
+
+export function describe(store, i) {
+  return {
+    id: i, name: store.name(i), dir: store.isDir(i), link: !!(store.flags[i] & F_LINK), denied: !!(store.flags[i] & F_DENIED),
+    size: store.size[i], alloc: store.alloc[i], files: store.files[i], dirs: store.dirs[i], mtime: store.newest[i],
+    cat: store.cat[i], kids: store.count[i],
+  };
+}
+
+const LIMIT = 3000;
+export function rows(store, dir, { sort = 'alloc', desc = true } = {}) {
+  let ids = store.children(dir);
+  const total = ids.length;
+  if (sort === 'name') {
+    const c = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    const n = new Map(ids.map((i) => [i, store.name(i)]));
+    ids.sort((a, b) => c.compare(n.get(a), n.get(b)));
+    if (desc) ids.reverse();
+  } else {
+    const k = store[sort === 'mtime' ? 'newest' : sort] ?? store.alloc;
+    ids.sort((a, b) => (desc ? k[b] - k[a] : k[a] - k[b]) || a - b);
+  }
+  return { rows: ids.slice(0, LIMIT).map((i) => describe(store, i)), total };
+}
+
+// Keep the n heaviest ids seen, without sorting everything.
+function heaviest(n, weigh) {
+  let list = [], floor = -1;
+  const trim = () => { list.sort((a, b) => weigh(b) - weigh(a)); list.length = Math.min(list.length, n); if (list.length === n) floor = weigh(list[n - 1]); };
+  return { add(i) { if (weigh(i) > floor) { list.push(i); if (list.length >= n * 4) trim(); } }, take() { trim(); return list; } };
+}
+
+const withPath = (store, i) => ({ ...describe(store, i), path: store.path(i) });
+
+export function largest(store, dir, { metric = 'alloc', limit = 500, cat = -1 } = {}) {
+  const top = heaviest(limit, weigher(store, metric === 'count' ? 'alloc' : metric));
+  store.walk(dir, (i) => { if (!(store.flags[i] & (F_DIR | F_LINK)) && (cat < 0 || store.cat[i] === cat)) top.add(i); });
+  return top.take().map((i) => withPath(store, i));
+}
+
+export function kinds(store, dir, { metric = 'alloc' } = {}) {
+  const w = weigher(store, metric);
+  const cats = CATEGORIES.map((name) => ({ name, value: 0, files: 0 }));
+  const exts = new Map();
+  store.walk(dir, (i) => {
+    if (store.flags[i] & (F_DIR | F_LINK)) return;
+    const v = w(i), c = cats[store.cat[i]];
+    c.value += v; c.files++;
+    const e = store.ext[i];
+    const x = exts.get(e);
+    if (x) { x.value += v; x.files++; } else exts.set(e, { ext: store.exts[e], cat: store.cat[i], value: v, files: 1 });
+  });
+  return { cats, exts: [...exts.values()].sort((a, b) => b.value - a.value).slice(0, 300) };
+}
+
+const MONTH = 30.44 * 86400;
+export const AGE_LIMITS = [1, 6, 12, 24, 60, Infinity].map((m) => m * MONTH);
+export function ages(store, dir, { metric = 'alloc', now = Date.now() / 1000 } = {}) {
+  const w = weigher(store, metric);
+  const out = AGE_LIMITS.map(() => ({ value: 0, files: 0 }));
+  const old = heaviest(200, w);
+  store.walk(dir, (i) => {
+    if (store.flags[i] & (F_DIR | F_LINK)) return;
+    const age = now - store.newest[i], b = out[AGE_LIMITS.findIndex((l) => age < l)];
+    b.value += w(i); b.files++;
+    if (age >= AGE_LIMITS[2]) old.add(i);
+  });
+  return { buckets: out, old: old.take().map((i) => withPath(store, i)) };
+}
+
+// "photo", "*.mp4", ">500mb", "<2gb" and any combination.
+export function parseQuery(text) {
+  const q = { words: [], ext: null, min: 0, max: Infinity };
+  for (const t of text.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const s = /^([<>])(\d+(?:[.,]\d+)?)(b|kb|mb|gb|tb)?$/.exec(t);
+    const e = /^\*?\.([a-z0-9]+)$/.exec(t);
+    if (s) {
+      const v = parseFloat(s[2].replace(',', '.')) * 1024 ** ['b', 'kb', 'mb', 'gb', 'tb'].indexOf(s[3] ?? 'mb');
+      if (s[1] === '>') q.min = v; else q.max = v;
+    } else if (e) (q.ext ??= new Set()).add(e[1]);
+    else q.words.push(t);
+  }
+  return q;
+}
+
+export function search(store, dir, { text, metric = 'alloc', limit = 1000 }) {
+  const q = parseQuery(text);
+  const w = weigher(store, metric === 'count' ? 'alloc' : metric);
+  const top = heaviest(limit, w);
+  const extOk = q.ext && store.exts.map((e) => q.ext.has(e));
+  let found = 0;
+  store.walk(dir, (i) => {
+    const isDir = store.flags[i] & F_DIR, v = w(i);
+    if (v < q.min || v > q.max || (extOk && (isDir || !extOk[store.ext[i]]))) return;
+    if (q.words.length) { const n = store.name(i).toLowerCase(); if (!q.words.every((x) => n.includes(x))) return; }
+    found++; top.add(i);
+  });
+  return { found, rows: top.take().map((i) => withPath(store, i)) };
+}
+
+// True only if disk confirms that p holds nothing but directories. The scan alone is not enough
+// to offer deletion: names may have been excluded, or a folder may have been unreadable.
+function holdsNothing(p) {
+  let list;
+  try { list = fs.readdirSync(p, { withFileTypes: true }); } catch { return false; }
+  return list.every((d) => d.isDirectory() && holdsNothing(path.join(p, d.name)));
+}
+
+export function emptyFolders(store, dir, { limit = 5000 } = {}) {
+  const out = [];
+  store.walk(dir, (i) => {
+    if (!store.isDir(i)) return;
+    if (store.files[i]) return;
+    if (out.length < limit && holdsNothing(store.path(i))) out.push(withPath(store, i));
+    else return;              // look inside: part of it may still be empty
+    return false;
+  });
+  return out;
+}

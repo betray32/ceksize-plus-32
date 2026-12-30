@@ -1,0 +1,502 @@
+import { CATEGORIES } from '/shared/categories.js';
+import { t, num, bytes, percent, date, setup } from './i18n.js';
+import * as charts from './charts.js';
+import { VList, ROW } from './vlist.js';
+import { loader } from './loader.js';
+
+const $ = (s) => document.querySelector(s);
+const host = window.host;
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (v !== undefined && v !== false) { if (k in e && k !== 'role' && !k.startsWith('aria')) e[k] = v; else if (k === 'class') e.className = v; else e.setAttribute(k, v); }
+  e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+}
+const PATHS = {
+  up: 'M12 19V5M6 11l6-6 6 6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
+  open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
+};
+function icon(name, cls = 'i') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls === 'i' ? 'i' : 'i ' + cls); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', PATHS[name]); s.append(p); return s;
+}
+
+// ---------- engine connection ----------
+let port, seq = 0; const waiting = new Map();
+const connected = new Promise((ok) => addEventListener('message', (e) => {
+  if (e.data !== 'engine-port' || e.source !== window) return;
+  port = e.ports[0];
+  port.onmessage = ({ data: m }) => {
+    if (m.event) return events[m.event]?.(m);
+    const w = waiting.get(m.id); waiting.delete(m.id);
+    if (w) m.error !== undefined ? w[1](new Error(m.error)) : w[0](m.result);
+  };
+  ok();
+}));
+const ask = async (method, args) => { await connected; return new Promise((a, b) => { const id = ++seq; waiting.set(id, [a, b]); port.postMessage({ id, method, args }); }); };
+
+// ---------- state ----------
+let cfg, info;
+const S = { root: null, rootPath: '', focus: 0, scanning: false, sel: new Map(), cursor: -1, anchor: -1, tab: 'folders', sort: null, desc: true, only: -1, open: new Set(), rows: [], focusInfo: null, dupes: null, partial: false };
+const TABS = ['folders', 'largest', 'kinds', 'ages', 'dupes', 'empties'];
+const VIEWS = ['tree', 'treemap', 'sunburst', 'bubbles', 'layers'];
+const base = (n) => n.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || n;   // the root's name is its whole path
+const value = (d) => (cfg.metric === 'count' ? (d.dir ? d.files : 1) : cfg.metric === 'size' ? d.size : d.alloc);
+const show = (v) => (cfg.metric === 'count' ? num(v) : bytes(v));
+const save = async (patch) => { Object.assign(cfg, patch); await host.call('settings', patch); };
+
+// ---------- loading ----------
+const waitBox = (text, size) => el('div', { class: 'wait', role: 'status' }, loader(size), el('span', { textContent: text }));
+function busy(big, small = '') {
+  const b = $('#busy'); b.hidden = big === null; if (big === null) return;
+  if (!b.children.length) b.append(loader(190), el('strong'), el('span'));
+  b.children[1].textContent = big; b.children[2].textContent = small;
+}
+// Show the loader over the diagram only if the answer takes long enough to notice.
+async function patiently(promise) { const timer = setTimeout(() => { if (!S.scanning) { $('#busy').className = 'wait'; busy(t('loading')); } }, 180); try { return await promise; } finally { clearTimeout(timer); if (!S.scanning) busy(null); } }
+
+// ---------- scanning ----------
+const events = {
+  progress(m) {
+    S.root = m.root; status(m.ms); busy(t('filesN', num(m.root.files)), bytes(m.root.alloc)); if (m.root.alloc > 0) $('#busy').classList.add('corner');
+    if (!S.live) { S.live = true; refresh(false).finally(() => { S.live = false; }); }
+  },
+  dupes(m) { const n = $('#dupebar'); if (n) { n.firstChild.style.width = percentWidth(m.read / (m.total || 1)); $('#dupestage').textContent = t('dupes' + m.stage); } },
+};
+const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
+
+async function start(root) {
+  const token = S.token = {};
+  Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
+  S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
+  $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
+  await host.call('scanned', root);
+  controls(); tabs(); status(0); chart = null; shown = {}; ctx.clearRect(0, 0, canvas.width, canvas.height); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
+  $('#busy').className = 'wait'; busy(t('scanning'), root); message(t('scanning'), true);
+  try {
+    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude });
+    if (token !== S.token) return;
+    Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
+    busy(null); notice(); controls(); status(); await refresh(true);
+  } catch (e) {
+    if (token !== S.token) return;
+    S.scanning = false; busy(null); await goHome(); toast(t('scanError', e.message));
+  }
+}
+async function goHome() {
+  S.token = null; S.scanning = false; ask('stop'); await host.call('home');
+  S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
+  $('#volumes').replaceChildren(waitBox(t('loading'), 130));
+  const list = await ask('volumes');
+  $('#volumes').replaceChildren(...list.map((v) => el('button', { class: 'vol', onclick: () => start(v.path) },
+    el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
+    el('div', { class: 'meter' }, Object.assign(el('i'), { style: `width:${percentWidth(1 - v.free / v.total)}` })),
+    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) }))));
+  const rec = cfg.recent.slice(0, 5);
+  $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
+}
+function notice() {
+  const n = $('#notice'), d = S.root.deniedCount;
+  const parts = [];
+  if (S.partial) parts.push(el('span', { textContent: t('stopped') }), el('button', { textContent: t('rescan'), onclick: () => start(S.rootPath) }));
+  else if (d) { parts.push(el('span', { textContent: t('denied', num(d)) + (info.platform === 'darwin' ? '. ' + t('macDenied') : '') })); if (info.platform === 'win32') parts.push(el('button', { textContent: t('elevate'), onclick: () => host.call('elevate') })); }
+  n.replaceChildren(...parts); n.hidden = !parts.length;
+}
+
+// ---------- refresh everything that depends on the current folder ----------
+let turn = 0;
+async function refresh(animate) {
+  if (!S.rootPath) return;
+  const mine = ++turn;
+  try {
+    const metric = cfg.metric;
+    const [desc, kinds, trail] = await Promise.all([ask('describe', { id: S.focus }), ask('kinds', { id: S.focus, metric }), ask('trail', { id: S.focus })]);
+    if (mine !== turn) return;
+    S.focusInfo = desc; S.kinds = kinds;
+    summary(); crumbs(trail); picked();
+    await Promise.all([lists(), diagram(animate)]);
+  } catch (e) { if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
+}
+function focusOn(id) {
+  if (id === S.focus) return;
+  S.focus = id; S.sel.clear(); S.cursor = -1; S.dupes = null; S.resultsOf = null;
+  if (S.tab === 'results') { S.tab = 'folders'; $('#search').value = ''; tabs(); }
+  refresh(true);
+}
+function crumbs(trail) {
+  const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { textContent: i ? p.name : p.name.replace(/\\$/, ''), title: p.name, onclick: () => focusOn(p.id) })]).filter(Boolean);
+  $('#trail').replaceChildren(...parts); S.parent = trail.at(-2)?.id ?? -1; $('#up').disabled = S.parent < 0;
+}
+let counted = 0, countTurn = 0;
+function countTo(v) {
+  const out = $('#total strong'), from = counted, mine = ++countTurn, t0 = performance.now(); counted = v;
+  if (calm() || from === v) { out.textContent = show(v); return; }
+  const step = () => { if (mine !== countTurn) return; const k = Math.min(1, (performance.now() - t0) / 480); out.textContent = show(from + (v - from) * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
+  step();
+}
+function summary() {
+  const d = S.focusInfo, total = value(d);
+  countTo(total);
+  $('#total span').textContent = t('filesN', num(d.files)) + ', ' + t('foldersN', num(d.dirs));
+  const cats = S.kinds.cats.map((c, i) => ({ ...c, i })).filter((c) => c.value > 0);
+  const pick = (i) => { S.only = S.only === i ? -1 : i; summary(); paint(); if (S.tab === 'largest') lists(); };
+  $('#core').classList.toggle('filtering', S.only >= 0);
+  const tip = (c) => ({ onmousemove: (e) => tooltip(e, t(c.name), `${show(c.value)}, ${percent(c.value / total)}`), onmouseleave: () => tooltip() });
+  const bar = $('#corebar');
+  if (!bar.children.length) bar.append(...CATEGORIES.map((_, i) => el('button', { style: `flex:0 1 0;background:var(--c${i})` })));
+  S.kinds.cats.forEach((c, i) => { const b = bar.children[i]; b.style.flexGrow = c.value / (total || 1); b.hidden = !c.value; b.className = S.only === i ? 'on' : ''; b.ariaLabel = `${t(c.name)} ${percent(c.value / total)}`; b.onclick = () => pick(i); Object.assign(b, tip(c)); });
+  $('#corekey').replaceChildren(...cats.map((c) => el('button', { class: S.only === c.i ? 'on' : '', 'aria-pressed': String(S.only === c.i), onclick: () => pick(c.i) }, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: show(c.value) }))));
+}
+
+// ---------- left pane ----------
+function tabs() {
+  const list = S.resultsOf !== null && S.tab === 'results' ? ['results', ...TABS] : TABS;
+  $('#tabs').replaceChildren(...list.map((k) => el('button', { role: 'tab', textContent: t(k), 'aria-selected': String(k === S.tab), onclick: () => { S.tab = k; S.cursor = -1; if (k !== 'results') $('#search').value = ''; tabs(); lists(); } })));
+}
+const kindIcon = (d) => Object.assign(icon(d.link ? 'link' : d.dir ? 'reveal' : 'file', 'k'), { style: `color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` });
+let vlist = null, listTurn = 0;
+
+function frame(kind, columns, extra = []) {
+  const head = el('div', { class: 'head' }, ...columns.map(([key, label, sortable, cls]) => el('button', { textContent: label, class: cls, 'aria-sort': S.tab === 'folders' && key === sortKey() ? (S.desc ? 'descending' : 'ascending') : undefined, tabIndex: sortable ? 0 : -1, onclick: () => { if (!sortable) return; if (sortKey() === key) S.desc = !S.desc; else { S.sort = key; S.desc = key !== 'name'; } lists(); } })));
+  const box = el('div', { tabIndex: 0, role: 'treegrid', 'aria-label': t(S.tab), 'aria-multiselectable': 'true' });
+  const scroll = vlist?.box.isConnected && vlist.tab === S.tab && vlist.focus === S.focus ? vlist.box.scrollTop : 0;
+  vlist?.watch.disconnect();
+  $('#list').className = kind;
+  $('#list').replaceChildren(...extra, head, box);
+  vlist = new VList(box, kind === 'full' ? treeRow : flatRow);
+  vlist.tab = S.tab; vlist.focus = S.focus; vlist.keep = scroll;
+  wire(box);
+}
+const sortKey = () => S.sort ?? (cfg.metric === 'count' ? 'files' : cfg.metric);
+const fill = (items) => {
+  S.rows = items; vlist.set(items); vlist.box.scrollTop = vlist.keep; vlist.paint();
+  const key = S.tab + S.focus + S.rootPath + (S.resultsOf ?? '');
+  if (S.cascaded !== key) { S.cascaded = key; const box = vlist.box; box.classList.add('enter'); [...vlist.inner.children].forEach((r, i) => r.style.setProperty('--i', i)); setTimeout(() => box.classList.remove('enter'), 700); }
+};
+const message = (text, ...more) => { vlist?.watch.disconnect(); vlist = null; S.rows = []; $('#list').className = ''; if (more[0] === true) return $('#list').replaceChildren(waitBox(text, 120)); $('#list').replaceChildren(el('div', { class: 'note' }, el('p', { textContent: text }), ...more)); };
+const flatCols = () => [['name', t('name')], ['alloc', t(cfg.metric === 'size' ? 'size' : 'alloc')], ['mtime', t('modified')]];
+
+async function lists() {
+  const mine = ++listTurn, id = S.focus, metric = cfg.metric, stale = () => mine !== listTurn;
+  const flat = async (promise, none, extra) => { const timer = setTimeout(() => { if (!stale()) message(t('loading'), true); }, 180); let rows; try { rows = await promise; } finally { clearTimeout(timer); } if (stale()) return; if (!rows.length) return message(none); frame('flat', flatCols(), extra); fill(rows); };
+  if (S.tab === 'folders') {
+    const out = [];
+    const add = async (dir, level, whole) => {
+      const { rows, total } = await ask('rows', { id: dir, sort: sortKey(), desc: S.desc });
+      for (const r of rows) { out.push({ ...r, level, whole }); if (r.dir && S.open.has(r.id)) await add(r.id, level + 1, value(r)); }
+      if (total > rows.length) out.push({ note: t('truncated', num(total - rows.length)), level });
+    };
+    await add(id, 0, value(S.focusInfo));
+    if (stale()) return;
+    if (!out.length) return S.scanning ? message(t('scanning'), true) : message(t('emptyHere'));
+    const m = metric === 'size' ? 'size' : 'alloc';
+    frame('full', [['name', t('name'), 1], [m, t(m), 1], ['share', t('share')], ['files', t('files'), 1, 'c-files'], ['mtime', t('modified'), 1, 'c-date']]);
+    fill(out);
+  } else if (S.tab === 'largest') await flat(ask('largest', { id, metric, cat: S.only }), t('nothing'));
+  else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric }); await flat(Promise.resolve(r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
+    const total = value(S.focusInfo) || 1, exts = S.kinds.exts;
+    if (!exts.length) return message(t('emptyHere'));
+    frame('flat', [['name', t('kinds')], ['alloc', t(cfg.metric === 'size' ? 'size' : 'alloc')], ['files', t('files')]]);
+    fill(exts.map((e) => ({ ext: e, share: e.value / total, top: e.value / (exts[0].value || 1) })));
+  } else if (S.tab === 'ages') {
+    const r = await ask('ages', { id, metric }); if (stale()) return;
+    const max = Math.max(...r.buckets.map((b) => b.value), 1);
+    const bars = el('div', { class: 'bars' }, ...r.buckets.map((b, i) => el('div', { onmousemove: (e) => tooltip(e, t('age' + i), `${show(b.value)}, ${t('filesN', num(b.files))}`), onmouseleave: () => tooltip() }, el('span', { textContent: t('age' + i) }), el('span', {}, el('i', { style: `width:${percentWidth(b.value / max)};background:var(--a${i})` })), el('span', { textContent: show(b.value) }))));
+    frame('flat', flatCols(), [bars, el('div', { class: 'sub', textContent: t('oldFiles') })]); fill(r.old);
+  } else if (S.tab === 'empties') { if (S.scanning) return message(t('scanning'), true); await flat(ask('empties', { id }), t('noEmpties')); } else if (S.tab === 'dupes') {
+    if (S.scanning) return message(t('scanning'), true);
+    if (!S.dupes) return message(t('dupesText', bytes(cfg.dupMinMb * 1048576), S.focusInfo.name), el('button', { class: 'primary', textContent: t('findDupes'), onclick: findDupes }));
+    if (S.dupes === 'busy') return message('', loader(120), el('p', { id: 'dupestage', textContent: t('dupes1') }), el('p', { id: 'dupebar', class: 'meter' }, el('i', { style: 'width:0' })), el('button', { class: 'plain', textContent: t('stop'), onclick: () => ask('stopDuplicates') }));
+    if (!S.dupes.length) return message(t('noDupes'));
+    const items = S.dupes.flatMap((g) => [{ group: g }, ...g.files]);
+    frame('flat', flatCols(), [el('div', { class: 'bar-row' }, el('span', { textContent: t('wasted', bytes(S.dupes.reduce((a, g) => a + g.wasted, 0))) }), el('button', { class: 'plain', textContent: t('selectCopies'), onclick: () => { S.sel.clear(); for (const g of S.dupes) for (const f of g.files.slice(1)) S.sel.set(f.id, f); selected(); } }))]);
+    fill(items);
+  }
+}
+async function findDupes() {
+  S.dupes = 'busy'; const at = S.focus; lists();
+  const r = await ask('duplicates', { id: at, min: cfg.dupMinMb * 1048576 });
+  if (at !== S.focus) return;
+  S.dupes = r.cancelled ? null : r.groups; if (S.tab === 'dupes') lists();
+}
+function treeRow(d) {
+  if (d.note) return el('div', { class: 'row' }, el('div', { class: 'nm', style: `padding-left:${24 + d.level * 16}px` }, el('em', { textContent: d.note })));
+  const share = d.whole ? value(d) / d.whole : 0, pad = d.level * 16, opened = S.open.has(d.id);
+  return el('div', { class: 'row' + (S.sel.has(d.id) ? ' sel' : '') + (S.rows[S.cursor]?.id === d.id ? ' cur' : ''), role: 'row', 'aria-level': d.level + 1, 'aria-selected': String(S.sel.has(d.id)), 'aria-expanded': d.dir && d.kids ? String(opened) : undefined },
+    el('div', { class: 'nm', style: `padding-left:${pad}px;--at:${pad + 24}px` },
+      el('i', { class: 'fill', style: `width:calc((100% - ${pad + 30}px) * ${share.toFixed(4)});color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` }),
+      d.dir && d.kids ? el('button', { class: 'tw' + (opened ? ' open' : ''), tabIndex: -1, 'data-tw': 1, 'aria-label': d.name }, icon('chevron')) : el('i', { class: 'tw' }), kindIcon(d), el('b', { textContent: d.name })),
+    el('span', { class: 'c-size', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { textContent: percent(share) }), el('span', { class: 'c-files', textContent: d.dir ? num(d.files) : '' }), el('span', { class: 'c-date', textContent: date(d.mtime) }));
+}
+function flatRow(d) {
+  if (d.group) return el('div', { class: 'grp' }, el('b', { textContent: bytes(d.group.wasted) }), el('span', { textContent: t('copies', num(d.group.files.length), bytes(d.group.size)) }));
+  if (d.ext) return el('div', { class: 'row', onclick: () => query('*.' + d.ext.ext) }, el('div', { class: 'nm', style: '--at:6px' }, el('i', { class: 'fill', style: `width:calc((100% - 12px) * ${d.top.toFixed(4)});color:var(--c${d.ext.cat})` }), el('i', { class: 'dot', style: `background:var(--c${d.ext.cat});margin-left:6px` }), el('b', { textContent: d.ext.ext ? '.' + d.ext.ext : t('noExt') }), el('em', { style: 'direction:ltr', textContent: t(CATEGORIES[d.ext.cat]) })), el('span', { class: 'c-size', textContent: show(d.ext.value) }), el('span', { textContent: num(d.ext.files) }));
+  const folder = d.path.slice(0, -d.name.length - 1);
+  return el('div', { class: 'row' + (S.sel.has(d.id) ? ' sel' : '') + (S.rows[S.cursor]?.id === d.id ? ' cur' : ''), role: 'row', 'aria-selected': String(S.sel.has(d.id)), title: d.path }, el('div', { class: 'nm', style: 'padding-left:6px' }, kindIcon(d), el('b', { textContent: d.name }), el('em', {}, el('bdi', { textContent: folder }))), el('span', { class: 'c-size', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { textContent: date(d.mtime) }));
+}
+function pickRow(i, e) {
+  const d = S.rows[i]; if (d?.id === undefined) return;
+  if (e.shiftKey && S.anchor >= 0) { S.sel.clear(); for (let k = Math.min(i, S.anchor); k <= Math.max(i, S.anchor); k++) if (S.rows[k]?.id !== undefined) S.sel.set(S.rows[k].id, S.rows[k]); } else if (e.ctrlKey || e.metaKey) { if (!S.sel.delete(d.id)) S.sel.set(d.id, d); S.anchor = i; } else { S.sel.clear(); S.sel.set(d.id, d); S.anchor = i; }
+  S.cursor = i; selected();
+}
+const toggle = (d) => { if (!S.open.delete(d.id)) S.open.add(d.id); vlist.keep = vlist.box.scrollTop; lists(); };
+function wire(box) {
+  const at = (e) => { const i = Math.floor((e.clientY - box.getBoundingClientRect().top + box.scrollTop) / ROW); return S.rows[i] && e.offsetX <= box.clientWidth ? i : -1; };
+  box.addEventListener('mousedown', (e) => { const i = at(e); if (i < 0 || S.rows[i].id === undefined) return; if (e.target.closest('[data-tw]')) return; if (e.button === 2 && S.sel.has(S.rows[i].id)) return; pickRow(i, e); });
+  box.addEventListener('click', (e) => { const i = at(e); if (i >= 0 && e.target.closest('[data-tw]')) toggle(S.rows[i]); });
+  box.addEventListener('dblclick', (e) => { const i = at(e); if (i >= 0 && S.rows[i].id !== undefined && !e.target.closest('[data-tw]')) activate(S.rows[i]); });
+  box.addEventListener('contextmenu', (e) => { e.preventDefault(); if (at(e) >= 0 && S.sel.size) contextMenu(e); });
+}
+const activate = (d) => (d.dir ? focusOn(d.id) : openItem(d));
+
+// ---------- diagram ----------
+const canvas = $('#canvas'), ctx = canvas.getContext('2d');
+let chart = null, hover = -1, anim = 1, drawTurn = 0, animTurn = 0, shown = {};
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = document.createElement('canvas');
+const diagram = (animate) => patiently(drawDiagram(animate));
+async function drawDiagram(animate) {
+  const box = $('#stage').getBoundingClientRect(), W = Math.floor(box.width), H = Math.floor(box.height), mine = ++drawTurn, id = S.focus, metric = cfg.metric;
+  if (W < 40 || H < 40) return;
+  let next;
+  if (cfg.view === 'tree') next = charts.treeChart(await ask('branches', { id, metric, breadth: [W < 620 ? 6 : 9, 6] }), W, H, metric);
+  else if (cfg.view === 'treemap') { const d = await ask('treemap', { id, metric, width: W - 8, height: H - 8 }); for (let i = 0; i < d.boxes.length; i += d.stride) { d.boxes[i] += 4; d.boxes[i + 1] += 4; } next = charts.treemapChart(d, W, H); } else if (cfg.view === 'bubbles') next = charts.bubblesChart(await ask('bubbles', { id, metric }), W, H);
+  else { const d = await ask('partition', { id, metric, depth: cfg.view === 'layers' ? 9 : 6 }); next = cfg.view === 'layers' ? charts.layersChart(d, W, H) : charts.sunburstChart(d, W, H, { value: show(value(S.focusInfo)), name: base(S.focusInfo.name) }); }
+  if (mine !== drawTurn) return;
+  const swap = shown.view && shown.view !== cfg.view, r = devicePixelRatio;
+  if ((swap || (['tree', 'treemap'].includes(cfg.view) && shown.focus !== id)) && chart && !calm()) ghost();
+  const moves = !calm() && !swap && next.follow?.(chart, shown.focus, id);
+  canvas.width = W * r; canvas.height = H * r;
+  chart = next; hover = -1; shown = { view: cfg.view, focus: id };
+  if (animate) tooltip();
+  canvas.setAttribute('aria-label', `${t(cfg.view)}: ${S.focusInfo.name}, ${show(value(S.focusInfo))}`);
+  const token = ++animTurn, t0 = performance.now(), grows = animate && !moves && !calm() && cfg.view !== 'treemap';
+  if (!moves && !grows) { anim = 1; return paint(); }
+  const D = grows ? (cfg.view === 'tree' ? 1100 : 560) : S.scanning ? 300 : 520;
+  const step = () => {
+    if (token !== animTurn) return;
+    const k = Math.min(1, (performance.now() - t0) / D), eased = k === 1 ? 1 : grows ? 1 - (1 - k) ** 3 : k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+    if (moves) { chart.set(eased); anim = 1; } else anim = eased;
+    paint();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  step();
+}
+// Leave a copy of the outgoing diagram on top and let CSS dissolve it.
+function ghost() {
+  const g = el('canvas', { class: 'ghost', width: canvas.width, height: canvas.height });
+  g.getContext('2d').drawImage(canvas, 0, 0); $('#stage').append(g); setTimeout(() => g.remove(), 380);
+}
+function paint() {
+  if (!chart) return;
+  const r = devicePixelRatio;
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+  chart.draw(ctx, { sel: S.sel, hover, colorBy: cfg.colorBy, only: S.only, anim });
+  $('#agekey').hidden = cfg.colorBy !== 'age' || cfg.view === 'tree';
+  if (chart.pulses && anim === 1) { still.width = canvas.width; still.height = canvas.height; still.getContext('2d').drawImage(canvas, 0, 0); flow(); }
+}
+// The tree keeps breathing while the window is in front. The drawing itself is reused, not redone.
+let flowing = false, lastFlow = 0;
+function flow() {
+  if (flowing) return; flowing = true;
+  const tick = (now) => {
+    if (!chart?.pulses || calm() || !document.hasFocus() || $('#work').hidden) { flowing = false; return; }
+    requestAnimationFrame(tick);
+    if (anim < 1 || now - lastFlow < 30) return; lastFlow = now;
+    const r = devicePixelRatio; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(still, 0, 0); ctx.setTransform(r, 0, 0, r, 0, 0); chart.pulses(ctx, now, S.only);
+  };
+  requestAnimationFrame(tick);
+}
+addEventListener('focus', () => chart?.pulses && flow());
+const local = (e) => { const b = canvas.getBoundingClientRect(); return chart ? chart.hit(e.clientX - b.x, e.clientY - b.y) : -1; };
+const descs = new Map(); let descTurn = 0;
+async function describe(id) { const key = turn + ':' + id; if (!descs.has(key)) { if (descs.size > 400) descs.clear(); descs.set(key, await ask('describe', { id })); } return descs.get(key); }
+canvas.addEventListener('mousemove', async (e) => {
+  const i = local(e); if (i !== hover) { hover = i; if (anim === 1) paint(); }
+  canvas.style.cursor = i >= 0 || (i === -2 && S.parent >= 0) ? 'pointer' : '';
+  if (i < 0) return tooltip();
+  const id = chart.id(i); if (id < 0) return tooltip(e, t('small', num(chart.grouped(i))), '');
+  const mine = ++descTurn;
+  try { const d = await describe(id); if (mine === descTurn) tooltip(e, d.name, [show(value(d)), percent(value(d) / (value(S.focusInfo) || 1)), d.dir ? t('filesN', num(d.files)) : t(CATEGORIES[d.cat]), date(d.mtime)].filter(Boolean).join('\n')); } catch { tooltip(); }
+});
+canvas.addEventListener('mouseleave', () => { hover = -1; descTurn++; tooltip(); paint(); });
+async function pickCanvas(e) {
+  const i = local(e); if (i === -2 && e.button === 0) { if (S.parent >= 0) focusOn(S.parent); return false; }
+  const id = i >= 0 ? chart.id(i) : -1;
+  if (id < 0) { if (!e.ctrlKey) S.sel.clear(); selected(); return false; }
+  const d = await describe(id);
+  if (e.button === 2 && S.sel.has(id)) return true;
+  if (e.ctrlKey || e.metaKey) { if (!S.sel.delete(id)) S.sel.set(id, d); } else { S.sel.clear(); S.sel.set(id, d); }
+  S.cursor = S.rows.findIndex((r) => r.id === id); if (S.cursor >= 0) vlist?.reveal(S.cursor);
+  selected(); return true;
+}
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) pickCanvas(e); });
+canvas.addEventListener('dblclick', async (e) => { const i = local(e); if (i >= 0 && chart.id(i) >= 0) activate(await describe(chart.id(i))); });
+canvas.addEventListener('contextmenu', async (e) => { e.preventDefault(); const at = { clientX: e.clientX, clientY: e.clientY }; if (await pickCanvas({ button: 2, ctrlKey: false, metaKey: false, clientX: e.clientX, clientY: e.clientY })) contextMenu(at); });
+new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && diagram(false), 60); }).observe($('#stage'));
+
+function tooltip(e, title, text) {
+  const tip = $('#tip'); if (!e) { tip.hidden = true; return; }
+  tip.replaceChildren(el('b', { textContent: title }), ...(text ? text.split('\n').flatMap((l, i) => [i ? el('br') : null, el('span', { textContent: l })]).filter(Boolean) : [])); tip.hidden = false;
+  const r = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX + 14)) + 'px'; tip.style.top = (e.clientY + r.height + 22 > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16) + 'px';
+}
+
+// ---------- selection and actions ----------
+function selected() { const cur = S.rows[S.cursor]?.id; vlist?.mark((d) => (d?.id === undefined ? {} : { sel: S.sel.has(d.id), cur: d.id === cur })); paint(); picked(); }
+const pathsOf = (list) => ask('path', { ids: list.map((d) => d.id) });
+const IMG = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i, VID = /\.(mp4|m4v|webm|mov)$/i, AUD = /\.(mp3|wav|ogg|flac|m4a|opus)$/i, TXT = /\.(txt|md|json|js|mjs|cjs|ts|css|html?|xml|ya?ml|toml|ini|cfg|conf|csv|log|py|java|c|h|cpp|cs|go|rs|rb|php|sh|ps1|bat|sql|gitignore|nfo|srt)$/i;
+const previewUrl = (p) => 'ceksize://preview/?path=' + encodeURIComponent(p);
+const online = (d) => d.size > 0 && d.alloc === 0; // stored in the cloud: opening it would download it
+async function picked() {
+  const box = $('#picked'), list = [...S.sel.values()], mine = S.pk = {};
+  if (!list.length) { const d = S.focusInfo; if (!d) return box.replaceChildren(); box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: base(d.name) }), el('span', { textContent: `${t('size')} ${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}` }))); return; }
+  const btn = (i, label, fn) => el('button', { class: 'icon', title: label, 'aria-label': label, onclick: fn }, icon(i));
+  const tools = [btn('trash', t('trash'), () => removeItems(false))];
+  if (list.length > 1) return box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: t('selected', num(list.length), bytes(list.reduce((a, d) => a + d.alloc, 0))) })), ...tools);
+  const d = list[0]; let p; try { [p] = await pathsOf(list); } catch { return; }
+  if (mine !== S.pk) return;
+  tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => host.call('reveal', p)));
+  box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d) })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
+}
+const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(err); };
+async function preview(d) {
+  if (d.dir) return; const [p] = await pathsOf([d]), url = previewUrl(p); let body;
+  if (online(d)) body = el('p', { textContent: t('noPreview') });
+  else if (IMG.test(d.name)) body = el('img', { src: url, alt: d.name });
+  else if (VID.test(d.name)) body = el('video', { src: url, controls: true, autoplay: true });
+  else if (AUD.test(d.name)) body = el('audio', { src: url, controls: true, autoplay: true });
+  else if (TXT.test(d.name)) body = el('pre', { textContent: await (await fetch(url, { headers: { range: 'bytes=0-200000' } })).text() });
+  else body = el('p', { textContent: t('noPreview') });
+  dialog('view', el('h2', { textContent: d.name }), body, el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('open'), onclick: () => openItem(d) }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
+}
+async function removeItems(permanent) {
+  if (S.scanning || S.deleting) return;
+  let list = [...S.sel.values()].filter((d) => d.id > 0); if (!list.length) return;
+  // Something inside a selected folder goes with the folder.
+  let paths = await pathsOf(list); const sep = info.platform === 'win32' ? '\\' : '/', all = new Set(paths);
+  const nested = (p) => { for (let i = p.lastIndexOf(sep); i > 0; i = p.lastIndexOf(sep, i - 1)) if (all.has(p.slice(0, i))) return true; return false; };
+  const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
+  const blocked = (await host.call('protected', paths)).findIndex(Boolean);
+  if (blocked >= 0) return toast(t('protected', list[blocked].name));
+  const what = list.length === 1 ? list[0].name : t('items', num(list.length)), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
+  if (permanent || cfg.confirmTrash) {
+    const skip = el('input', { type: 'checkbox' });
+    const ok = await new Promise((done) => {
+      const go = el('button', { class: permanent ? 'danger' : 'primary', textContent: t(permanent ? 'erase' : 'trash'), onclick: () => { done(true); closeDialog(); } });
+      const no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
+      dialog('', el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what) }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText', '', size) }),
+        el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
+        permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
+      (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
+    });
+    if (!ok) return; if (skip.checked) save({ confirmTrash: false });
+  }
+  S.deleting = true; let res;
+  try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
+  const gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
+  const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
+  for (const d of gone) S.sel.delete(d.id);
+  if (Array.isArray(S.dupes)) { const ids = new Set(gone.map((d) => d.id)); S.dupes = S.dupes.map((g) => { const files = g.files.filter((f) => !ids.has(f.id)); return { ...g, files, wasted: g.size * (files.length - 1) }; }).filter((g) => g.files.length > 1); }
+  toast(bad ? t('failed', num(bad)) : t(permanent ? 'erased' : 'trashed', what)); S.cursor = -1; status(); refresh(false);
+}
+function contextMenu(e) {
+  const list = [...S.sel.values()], d = list[0], one = list.length === 1;
+  openMenu(e, [
+    ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), async () => host.call('reveal', (await pathsOf([d]))[0])]] : []),
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
+}
+function openMenu(e, items) {
+  const m = $('#menu'); tooltip();
+  m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.hidden = false;
+  const r = m.getBoundingClientRect(); m.style.left = Math.min(e.clientX, innerWidth - r.width - 6) + 'px'; m.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + 'px'; m.querySelector('button').focus();
+}
+addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
+$('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); e.stopPropagation(); });
+
+function dialog(cls, ...kids) { const d = $('#dialog'); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
+const closeDialog = () => $('#dialog').close();
+$('#dialog').addEventListener('close', () => $('#dialog').replaceChildren());
+let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
+
+// ---------- settings, export, controls ----------
+async function settingsDialog() {
+  const sel = (key, options, num0) => { const s = el('select', { 'aria-label': t(key) }, ...options.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = async () => { await save({ [key]: num0 ? +s.value : s.value }); applyConfig(); if (key === 'lang') settingsDialog(); }; return s; };
+  const ig = await host.call('integration');
+  const skip = el('input', { value: cfg.exclude.join(', '), placeholder: 'node_modules, .git', onchange: () => save({ exclude: skip.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
+  const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, onchange: () => { save({ dupMinMb: Math.max(0.01, +dup.value || 1) }); if (S.tab === 'dupes') lists(); } });
+  const check = (label, on, fn) => { const c = el('input', { type: 'checkbox', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check' }, c, label); };
+  dialog('', el('h2', { textContent: t('settings') }), el('div', { class: 'set' },
+    t('language'), sel('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']]), t('theme'), sel('theme', [['system', t('auto')], ['dark', t('dark')], ['light', t('light')]]),
+    t('units'), sel('units', [['binary', t('binary')], ['decimal', t('decimal')]]), t('threads'), sel('threads', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, n])], true),
+    el('div', {}, t('exclude'), el('small', { textContent: t('excludeHelp') })), skip, t('dupMin'), dup),
+  check(t('splash'), cfg.splash, (c) => save({ splash: c.checked })),
+  check(t('confirmTrash'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
+  ig.supported ? check(t('integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
+  el('div', { class: 'end' }, el('span', { style: 'flex:1;align-self:center;color:var(--ink2)', textContent: 'CekSize+ ' + info.version }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
+}
+async function exportCsv(filesToo) { const file = await host.call('save-as', { name: 'ceksize', ext: 'csv' }); if (!file) return; try { toast(t('exported', num(await ask('exportCsv', { id: S.focus, file, filesToo })))); } catch (e) { toast(e.message); } }
+async function exportPng() {
+  const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel'); x.fillRect(0, 0, c.width, c.height); x.drawImage(canvas, 0, 0);
+  const blob = await new Promise((r) => c.toBlob(r)); if (await host.call('save-png', { name: 'ceksize-' + cfg.view, bytes: new Uint8Array(await blob.arrayBuffer()) })) toast(t('saved'));
+}
+function status(ms) {
+  const s = $('#status'), parts = [];
+  if (S.rootPath && S.scanning) parts.push(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('scanning') }));
+  if (S.rootPath && S.root) parts.push(el('span', { textContent: t('filesN', num(S.root.files)) }), el('span', { textContent: t('foldersN', num(S.root.dirs)) }), el('span', { textContent: bytes(S.root.alloc) + (S.scanning ? ' ' + t('live') : '') }));
+  if (S.rootPath && !S.scanning && S.ms) parts.push(el('span', { textContent: t('doneIn', (S.ms / 1000).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 })) }));
+  s.replaceChildren(...parts);
+}
+function controls() {
+  const on = !!S.rootPath; for (const id of ['up', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
+  $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan');
+}
+function query(text) { $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
+function applyConfig() {
+  setup(cfg, info.locale); charts.readTheme();
+  document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
+  $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
+  for (const [id, i, k] of [['up', 'up', 'up'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
+  $('#home').title = $('#home').ariaLabel = t('home');
+  $('#viewtabs').ariaLabel = t('viewsLabel');
+  $('#viewtabs').replaceChildren(...VIEWS.map((v) => el('button', { role: 'tab', textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
+  const drop = (id, key, opts, label) => { const s = $(id); s.ariaLabel = label; s.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = () => { S.sort = null; save({ [key]: s.value }); applyConfig(); }; };
+  drop('#colorby', 'colorBy', [['kind', t('byKind')], ['age', t('byAge')]], t('byKind')); drop('#metric', 'metric', [['alloc', t('alloc')], ['size', t('size')], ['count', t('count')]], t('measure'));
+  $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
+  controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
+}
+$('#home').onclick = goHome; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = settingsDialog; $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
+$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right - 220, clientY: r.bottom + 6 }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
+let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
+{ const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
+
+addEventListener('keydown', (e) => {
+  if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
+  if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
+  if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
+  if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }
+  if (!S.rootPath) return;
+  if (k === 'F5' || (ctrl && k.toLowerCase() === 'r')) { e.preventDefault(); if (!S.scanning) start(S.rootPath); return; }
+  if (k === 'Delete' || (info.platform === 'darwin' && ctrl && k === 'Backspace')) return removeItems(e.shiftKey);
+  if (k === 'Backspace') return S.parent >= 0 && focusOn(S.parent);
+  if (k === 'Escape' && S.scanning) return ask('stop');
+  if (k === 'Escape') { S.sel.clear(); return selected(); }
+  if (e.target.closest('button') && (k === ' ' || k === 'Enter')) return;
+  const d = S.rows[S.cursor];
+  if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); let i = S.cursor; do i += k === 'ArrowDown' ? 1 : -1; while (S.rows[i] && S.rows[i].id === undefined); if (S.rows[i]) { pickRow(i, { shiftKey: e.shiftKey }); vlist.reveal(i); } } else if (S.tab === 'folders' && d?.dir && ((k === 'ArrowRight' && !S.open.has(d.id)) || (k === 'ArrowLeft' && S.open.has(d.id)))) toggle(d);
+  else if (k === 'Enter' && d?.id !== undefined) activate(d); else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
+});
+let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
+addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (f) start(host.pathOf(f)); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); if (S.rootPath) diagram(false); });
+host.on('open-folder', (p) => start(p)); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
+
+info = await host.call('init'); cfg = info.settings; setup(cfg, info.locale);
+{ // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.
+  const sp = $('#splash'), end = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 520); };
+  if (!info.splash || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }
+}
+await document.fonts.load(charts.font(13)).catch(() => {});
+if (info.folder) { S.rootPath = info.folder; S.token = {}; applyConfig(); start(info.folder); } else applyConfig();

@@ -1,0 +1,84 @@
+// A scanning thread. Receives directories, walks them depth first for a short time slice, and
+// returns what it found plus the directories it did not get to, so the pool can share them out.
+import { parentPort, workerData } from 'node:worker_threads';
+import { getLister, DIR, LINK } from './listers.js';
+
+const counter = new Int32Array(workerData.counter);
+const sep = workerData.sep;
+const skip = new Set(workerData.skip);           // absolute paths, lower case
+const exclude = new Set(workerData.exclude);     // names, lower case
+const { list, native } = getLister();
+const encoder = new TextEncoder();
+const SLICE_MS = 25;
+
+// Growable output, reused between slices. Each directory's entries get consecutive ids.
+let cap = 1 << 14, n = 0;
+let size = new Float64Array(cap), alloc = new Float64Array(cap), mtime = new Uint32Array(cap);
+let kind = new Uint8Array(cap), ext = new Uint16Array(cap), nameEnd = new Uint32Array(cap);
+let names = new Uint8Array(1 << 19), nameLen = 0;
+let dirs = [];      // [id, firstChild, count, status, ...]
+let subdirs = [];   // [index, path, ...] found in the directory being read
+
+const extIds = new Map([['', 0]]);
+let newExts = [];
+
+const grow = (a, c) => { const b = new a.constructor(c); b.set(a); return b; };
+
+function extensionId(name) {
+  const dot = name.lastIndexOf('.');
+  if (dot < 1 || name.length - dot > 13 || dot === name.length - 1) return 0;
+  const e = name.slice(dot + 1).toLowerCase();
+  let id = extIds.get(e);
+  if (id === undefined) {
+    if (extIds.size >= 65535) return 0;
+    id = extIds.size; extIds.set(e, id); newExts.push(e);
+  }
+  return id;
+}
+
+let base = '';
+function sink(name, k, s, a, t) {
+  if (exclude.size && exclude.has(name.toLowerCase())) return;
+  if (n === cap) {
+    cap *= 2;
+    size = grow(size, cap); alloc = grow(alloc, cap); mtime = grow(mtime, cap);
+    kind = grow(kind, cap); ext = grow(ext, cap); nameEnd = grow(nameEnd, cap);
+  }
+  if (nameLen + name.length * 3 > names.length) names = grow(names, names.length * 2);
+  nameLen += encoder.encodeInto(name, names.subarray(nameLen)).written;
+  nameEnd[n] = nameLen;
+  size[n] = s; alloc[n] = a; mtime[n] = t; kind[n] = k;
+  ext[n] = k === DIR || k === LINK ? 0 : extensionId(name);
+  if (k === DIR) {
+    const p = base + name;
+    if (!skip.size || !skip.has(p.toLowerCase())) subdirs.push(n, p);
+  }
+  n++;
+}
+
+parentPort.on('message', (stack) => {
+  if (!stack) { parentPort.close(); return; }
+  // stack: [id, path, id, path, ...]
+  n = 0; nameLen = 0; dirs = []; newExts = [];
+  const until = performance.now() + SLICE_MS;
+  while (stack.length) {
+    const dir = stack.pop(), id = stack.pop();
+    const start = n;
+    subdirs = [];
+    base = dir.endsWith(sep) ? dir : dir + sep;
+    const status = list(dir, sink);
+    const count = n - start;
+    const first = count ? Atomics.add(counter, 0, count) : 0;
+    dirs.push(id, first, count, status);
+    for (let i = 0; i < subdirs.length; i += 2) stack.push(first + subdirs[i] - start, subdirs[i + 1]);
+    if (performance.now() > until || n > 200000) break;
+  }
+  const out = {
+    n, dirs: Int32Array.from(dirs), left: stack, exts: newExts,
+    size: size.slice(0, n), alloc: alloc.slice(0, n), mtime: mtime.slice(0, n), kind: kind.slice(0, n),
+    ext: ext.slice(0, n), nameEnd: nameEnd.slice(0, n), names: names.slice(0, nameLen),
+  };
+  parentPort.postMessage(out, [out.dirs.buffer, out.size.buffer, out.alloc.buffer, out.mtime.buffer,
+    out.kind.buffer, out.ext.buffer, out.nameEnd.buffer, out.names.buffer]);
+});
+parentPort.postMessage({ ready: true, native });

@@ -1,0 +1,80 @@
+<p align="center"><img src="docs/banner.svg" alt="CekSize+. See what fills your disk." width="100%"></p>
+
+CekSize+ scans a disk or folder in seconds and draws where the space went. Right-click any folder, look at the picture, and clean up from the same window. It runs on Windows and macOS, in English and Spanish, and never sends anything anywhere.
+
+<p align="center"><img src="docs/demo.webp" alt="Moving between the tree, map, rings and bubbles diagrams, and opening a folder" width="100%"></p>
+
+## Five ways to look at a disk
+
+| Diagram | Good for |
+| --- | --- |
+| **Tree** | The overview. Your folder is the trunk, the heaviest folders are its branches, and the roots are the kinds of file that feed it. |
+| **Map** | Spotting single huge files. Every rectangle is a file or folder, drawn to scale. |
+| **Rings** | Following a heavy folder inwards, level by level. |
+| **Bubbles** | Comparing folders at a glance. |
+| **Layers** | Seeing how deep the weight sits. |
+
+Colour them by file type or by age. Double-click a folder to go in and press Backspace to go back up: the diagram moves with you.
+
+## What it does
+
+- **Lists** folders by size, the largest files, file types, age, duplicates and empty folders.
+- **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
+- **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
+- **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
+- **Previews** images, video, audio and text with the space bar.
+- **Exports** to CSV, or saves the diagram as a PNG.
+- **Shows size and size on disk**, so compressed and cloud-only files make sense.
+
+<p align="center"><img src="docs/map.png" alt="The map diagram next to the folder list" width="49%"> <img src="docs/rings-light.png" alt="The rings diagram in the light theme" width="49%"></p>
+
+## Install
+
+Download the installer from [Releases](https://github.com/betray32/ceksize-plus-32/releases).
+
+**Windows.** Run `CekSizePlus-…-win-x64.exe`. It adds *Scan with CekSize+* to the right-click menu of folders and drives. On Windows 11 it may be under *Show more options*. The app is not code signed, so SmartScreen can warn you the first time.
+
+**macOS.** Open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel) and drag the app to Applications. It is not notarised, so the first launch needs *System Settings › Privacy & Security › Open Anyway*. Turn on the Finder entry in the app's settings; it appears under *Quick Actions*. To read protected folders, grant Full Disk Access.
+
+## Why it is fast
+
+Most tools ask the system about each file, one by one. CekSize+ asks for whole folders: `GetFileInformationByHandleEx` on Windows and `getattrlistbulk` on macOS return names, sizes and dates in bulk. A pool of threads shares the folders, and the tree lives in flat typed arrays instead of millions of objects.
+
+| `C:\Program Files`, 75,488 files, warm cache | Time |
+| --- | --- |
+| CekSize+ | 0.25 s |
+| Same thread pool, asking per file | 0.60 s |
+| One thread, asking per file | 1.92 s |
+
+Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\some\folder"`.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| Arrows, Enter | Move, expand, go in |
+| Backspace | Up one folder |
+| Space | Preview |
+| Delete, Shift+Delete | Move to trash, delete permanently |
+| Ctrl+F, Ctrl+O, Ctrl+N | Search, choose a folder, new window |
+| F5, Esc | Scan again, stop |
+
+## Build it
+
+```sh
+npm install
+npm start          # or: npm start -- "path/to/folder"
+npm test
+npm run dist       # installers for the system you are on, in dist/
+```
+
+Built with Electron. `src/engine` scans and measures, `src/main` handles windows and system integration, and `src/ui` draws.
+
+## Good to know
+
+- Files with several hard links are counted once per name, so `C:\Windows` looks larger than it is.
+- Links and junctions are listed but not followed.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use. Bundled: [Mona Sans](https://github.com/github/mona-sans) (OFL 1.1), [koffi](https://koffi.dev) (MIT), [d3-hierarchy](https://github.com/d3/d3-hierarchy) (ISC).

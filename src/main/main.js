@@ -1,0 +1,186 @@
+import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, protocol, shell, utilityProcess, Menu } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { spawn } from 'node:child_process';
+import { protectedReason } from './protect.js';
+import { folderFromArgs as parseArgs } from './args.js';
+import * as integration from './integration.js';
+
+const here = import.meta.dirname;
+const UI = path.join(here, '..', 'ui');
+const SHARED = path.join(here, '..', 'shared');
+const FONTS = path.join(here, '..', '..', 'node_modules', '@fontsource-variable', 'mona-sans', 'files');
+const folderFromArgs = (argv) => parseArgs(argv, app.getAppPath());
+const windows = new Map(); // webContents.id -> { win, engine, root, folder }
+
+if (process.env.CEKSIZE_PROFILE) app.setPath('userData', process.env.CEKSIZE_PROFILE);
+protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+
+// ---------- settings ----------
+const DEFAULTS = {
+  lang: 'auto', theme: 'system', metric: 'alloc', units: 'binary', view: 'tree', colorBy: 'kind',
+  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, recent: [],
+};
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+let settings = { ...DEFAULTS };
+const loadSettings = () => { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ } };
+function saveSettings(patch) {
+  for (const k of Object.keys(DEFAULTS)) if (k in patch) settings[k] = patch[k];
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  applyTheme();
+}
+const chrome = () => (nativeTheme.shouldUseDarkColors ? { color: '#04062a', symbolColor: '#e9efff', height: 48 } : { color: '#f1f4ff', symbolColor: '#0a1040', height: 48 });
+function applyTheme() {
+  nativeTheme.themeSource = settings.theme;
+  for (const { win } of windows.values()) {
+    win.setBackgroundColor(chrome().color);
+    if (process.platform !== 'darwin') win.setTitleBarOverlay(chrome());
+  }
+}
+
+// ---------- windows ----------
+function createWindow(folder = null) {
+  const win = new BrowserWindow({
+    width: 1320, height: 860, minWidth: 820, minHeight: 560, show: false,
+    backgroundColor: chrome().color, icon: path.join(UI, 'assets', 'icon.png'),
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform !== 'darwin' && { titleBarOverlay: chrome() }),
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  const wc = win.webContents, key = wc.id;
+  const state = { win, folder, root: null, engine: null };
+  windows.set(key, state);
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => { if (e.url !== 'ceksize://app/index.html') e.preventDefault(); }); // only reloads
+  wc.on('did-finish-load', () => {
+    state.engine?.kill();
+    const engine = state.engine = utilityProcess.fork(path.join(here, '..', 'engine', 'process.js'), [], { serviceName: 'CekSize engine' });
+    const { port1, port2 } = new MessageChannelMain();
+    engine.postMessage(null, [port1]);
+    wc.postMessage('engine-port', null, [port2]);
+    engine.on('exit', (code) => { if (state.engine === engine && !win.isDestroyed()) wc.send('engine-exit', code); });
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { state.engine?.kill(); windows.delete(key); });
+  win.loadURL('ceksize://app/index.html');
+  return win;
+}
+function openFolder(folder) {
+  const blank = [...windows.values()].find((w) => !w.root && !w.folder);
+  if (folder && blank) { blank.folder = folder; blank.win.webContents.send('open-folder', folder); blank.win.show(); blank.win.focus(); } else createWindow(folder).focus();
+}
+
+// ---------- files served to the page ----------
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.opus': 'audio/ogg' };
+const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const scanned = (p) => path.isAbsolute(p) && [...windows.values()].some((w) => w.root && inside(w.root, path.resolve(p)));
+
+async function serve(request) {
+  const url = new URL(request.url);
+  let file;
+  if (url.host === 'app') {
+    const p = decodeURIComponent(url.pathname);
+    const [base, rel] = p.startsWith('/shared/') ? [SHARED, p.slice(8)] : p.startsWith('/fonts/') ? [FONTS, p.slice(7)] : [UI, p.slice(1)];
+    file = path.join(base, rel);
+    if (!inside(base, file)) return new Response('', { status: 403 });
+  } else if (url.host === 'preview') {
+    file = url.searchParams.get('path') ?? '';
+    if (!scanned(file)) return new Response('', { status: 403 });
+  } else return new Response('', { status: 404 });
+  try {
+    const type = MIME[path.extname(file).toLowerCase()] ?? 'text/plain; charset=utf-8';
+    if (url.host === 'app') return new Response(await fs.promises.readFile(file), { headers: { 'content-type': type } });
+    const { size } = await fs.promises.stat(file);
+    const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
+    let start = 0, end = size - 1;
+    if (m) { if (m[1]) { start = +m[1]; if (m[2]) end = Math.min(+m[2], end); } else start = Math.max(0, size - +m[2]); }
+    if (start > end) return new Response('', { status: size ? 416 : 200 });
+    return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), {
+      status: m ? 206 : 200,
+      headers: { 'access-control-allow-origin': 'ceksize://app', 'content-type': type, 'accept-ranges': 'bytes', 'content-length': String(end - start + 1), ...(m && { 'content-range': `bytes ${start}-${end}/${size}` }) },
+    });
+  } catch { return new Response('', { status: 404 }); }
+}
+
+// ---------- requests from the page ----------
+function on(name, fn) {
+  ipcMain.handle(name, (e, arg) => {
+    const w = windows.get(e.sender.id);
+    if (!w || new URL(e.senderFrame.url).host !== 'app') throw new Error('unexpected sender');
+    return fn(arg, w);
+  });
+}
+const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error('outside the scanned folder'); return path.resolve(p); };
+
+let splashed = false;
+on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
+on('settings', (patch) => { saveSettings(patch); return settings; });
+on('scanned', (root, w) => {
+  w.root = path.resolve(root); w.folder = root; w.win.setTitle(`${path.basename(root) || root} - CekSize+`);
+  saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
+});
+on('home', (_, w) => { w.root = w.folder = null; w.win.setTitle('CekSize+'); });
+on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['openDirectory'] })).filePaths[0] ?? null);
+on('new-window', () => { createWindow(); });
+on('copy', (text) => clipboard.writeText(String(text)));
+on('open', (p) => shell.openPath(guard(p)));
+on('reveal', (p) => shell.showItemInFolder(guard(p)));
+on('protected', (paths) => paths.map((p) => protectedReason(p, { home: app.getPath('home') })));
+on('delete', async ({ paths, permanent }, w) => {
+  const out = [];
+  for (const raw of paths) {
+    try {
+      const p = guard(raw);
+      const reason = protectedReason(p, { home: app.getPath('home') });
+      if (reason) throw new Error('protected');
+      if (permanent) await fs.promises.rm(p, { recursive: true, maxRetries: 2 });
+      else await shell.trashItem(p);
+      out.push({ ok: !fs.existsSync(p) });
+    } catch (e) { out.push({ ok: false, error: e.message }); }
+    if (!w.win.isDestroyed()) w.win.webContents.send('delete-progress', { done: out.length, total: paths.length });
+  }
+  return out;
+});
+on('save-as', async ({ name, ext }, w) => (await dialog.showSaveDialog(w.win, { defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })).filePath || null);
+on('save-png', async ({ name, bytes }, w) => {
+  const { filePath } = await dialog.showSaveDialog(w.win, { defaultPath: path.join(app.getPath('pictures'), `${name}.png`), filters: [{ name: 'PNG', extensions: ['png'] }] });
+  if (filePath) await fs.promises.writeFile(filePath, Buffer.from(bytes));
+  return !!filePath;
+});
+on('integration', async (enable) => {
+  if (typeof enable === 'boolean') await integration.set(enable, language());
+  return integration.status();
+});
+on('elevate', async (_, w) => {
+  if (process.platform !== 'win32') return false;
+  // Values travel in the environment so that no folder name is ever parsed as PowerShell.
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...(w.root ? [w.root] : [])].map((a) => `"${a.replace(/\\$/, '\\\\')}"`).join(' ');
+  app.releaseSingleInstanceLock();
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', args ? 'Start-Process -FilePath $env:CEK_EXE -ArgumentList $env:CEK_ARGS -Verb RunAs' : 'Start-Process -FilePath $env:CEK_EXE -Verb RunAs'],
+    { env: { ...process.env, CEK_EXE: process.execPath, CEK_ARGS: args }, windowsHide: true, stdio: 'ignore' });
+  const code = await new Promise((r) => { child.on('close', r); child.on('error', () => r(1)); });
+  if (code === 0) app.quit(); else app.requestSingleInstanceLock();
+  return code === 0;
+});
+const language = () => (settings.lang !== 'auto' ? settings.lang : app.getLocale().startsWith('es') ? 'es' : 'en');
+
+// ---------- start ----------
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  let early = null;
+  app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) openFolder(p); else early = p; });
+  app.on('second-instance', (_, argv) => openFolder(folderFromArgs(argv)));
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('activate', () => { if (!windows.size) createWindow(); });
+  nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme(); });
+  app.whenReady().then(() => {
+    loadSettings();
+    nativeTheme.themeSource = settings.theme;
+    protocol.handle('ceksize', serve);
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    app.setAppUserModelId('com.betray32.ceksize');
+    createWindow(early ?? folderFromArgs(process.argv));
+  });
+}

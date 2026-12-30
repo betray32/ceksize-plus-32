@@ -1,0 +1,86 @@
+// Entry point of the engine process: one per window, so a huge scan never blocks the interface.
+// Talks to the page over a MessagePort: { id, method, args } in, { id, result | error } or { event } out.
+import fs from 'node:fs';
+import { once } from 'node:events';
+import { scan } from './scanner.js';
+import * as layouts from './layouts.js';
+import * as queries from './queries.js';
+import { duplicates } from './duplicates.js';
+import { volumes } from './volumes.js';
+
+let store = null, running = null, dupes = null, port;
+const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
+const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
+const send = (event, data) => port.postMessage({ event, ...data });
+const totals = (s) => ({ ...queries.describe(s, 0), deniedCount: s.denied });
+
+const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v);
+
+const methods = {
+  volumes,
+  async scan({ root, threads, exclude }) {
+    running?.cancel();
+    if (dupes) dupes.cancelled = true;
+    if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
+    const job = scan(root, { threads, exclude, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
+    running = job; store = job.store;
+    const r = await job.done;
+    if (running === job) { running = null; store = r.store; }
+    return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native };
+  },
+  stop() { running?.cancel(); },
+  rows: ({ id, ...o }) => queries.rows(at(id), id, o),
+  describe: ({ id }) => queries.describe(at(id), id),
+  trail({ id }) {
+    const s = at(id), out = [];
+    for (let i = id; i >= 0; i = s.parent[i]) out.push({ id: i, name: s.name(i) });
+    return out.reverse();
+  },
+  path: ({ ids }) => ids.map((i) => at(i).path(i)),
+  treemap: ({ id, ...o }) => layouts.treemap(at(id), id, o),
+  partition: ({ id, ...o }) => layouts.partition(at(id), id, o),
+  bubbles: ({ id, ...o }) => layouts.bubbles(at(id), id, o),
+  branches: ({ id, ...o }) => ({ tree: layouts.branches(at(id), id, o), kinds: queries.kinds(store, id, o).cats }),
+  largest: ({ id, ...o }) => queries.largest(at(id), id, o),
+  kinds: ({ id, ...o }) => queries.kinds(at(id), id, o),
+  ages: ({ id, ...o }) => queries.ages(at(id), id, o),
+  search: ({ id, ...o }) => queries.search(at(id), id, o),
+  empties: ({ id }) => queries.emptyFolders(at(id), id),
+  async duplicates({ id, min }) {
+    if (dupes) dupes.cancelled = true;
+    const signal = dupes = { cancelled: false };
+    let last = 0;
+    const onProgress = (p) => { const t = Date.now(); if (t - last > 120) { last = t; send('dupes', p); } };
+    const groups = await duplicates(at(id), id, { min, signal, onProgress });
+    return { groups, cancelled: signal.cancelled };
+  },
+  stopDuplicates() { if (dupes) dupes.cancelled = true; },
+  remove({ ids }) { const s = need(); return { removed: ids.filter((i) => s.remove(i)).length, root: totals(s) }; },
+  async exportCsv({ id, file, filesToo }) {
+    const s = at(id), out = fs.createWriteStream(file);
+    const failed = once(out, 'error').then(([e]) => { throw e; });
+    failed.catch(() => {});
+    out.write('\ufeffpath,type,size_bytes,allocated_bytes,files,folders,modified\r\n');
+    const list = [id];
+    s.walk(id, (i) => { if (filesToo || s.isDir(i)) list.push(i); });
+    let chunk = '';
+    for (const i of list) {
+      const d = s.isDir(i);
+      chunk += [csv(s.path(i)), d ? 'folder' : 'file', s.size[i], s.alloc[i], d ? s.files[i] : '', d ? s.dirs[i] : '', s.mtime[i] ? new Date(s.mtime[i] * 1000).toISOString() : ''].join(',') + '\r\n';
+      if (chunk.length > 1 << 20) { if (!out.write(chunk)) await Promise.race([once(out, 'drain'), failed]); chunk = ''; }
+    }
+    out.end(chunk);
+    await Promise.race([once(out, 'finish'), failed]);
+    return list.length;
+  },
+};
+
+export async function handle({ id, method, args }) {
+  try { return { id, result: await methods[method](args ?? {}) }; } catch (e) { return { id, error: e.message }; }
+}
+
+process.parentPort?.once('message', (e) => {
+  port = e.ports[0];
+  port.on('message', async (m) => port.postMessage(await handle(m.data)));
+  port.start();
+});

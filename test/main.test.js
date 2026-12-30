@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { folderFromArgs } from '../src/main/args.js';
+import { quickAction } from '../src/main/quick-action.js';
+
+test('folder from the command line', () => {
+  const here = import.meta.dirname, app = path.dirname(here);
+  assert.equal(folderFromArgs(['app', here], app), here);
+  assert.equal(folderFromArgs(['app', app, '--flag', here], app), here);
+  assert.equal(folderFromArgs(['app', path.join(here, 'nope')], app), null);
+  assert.equal(folderFromArgs(['app', import.meta.filename], app), null);
+  if (process.platform === 'win32') for (const a of ['C:"', 'C:\\', 'C:']) assert.equal(folderFromArgs(['app', a], app), 'C:\\', a);
+});
+test('the Finder action quotes awkward app paths', () => {
+  const w = quickAction('A & B', "/Applications/It's here.app")['document.wflow'];
+  assert.ok(w.includes(`open -a '/Applications/It'\\''s here.app' &quot;$f&quot;`));
+});

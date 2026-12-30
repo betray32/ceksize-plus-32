@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ceksize://preview; media-src ceksize://preview; connect-src 'self' ceksize://preview; object-src 'none'; base-uri 'none'">
+  <title>CekSize+</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="splash" aria-hidden="true">
+    <div class="art"><img src="assets/splash.webp" alt=""><img class="surge" src="assets/splash.webp" alt=""></div>
+    <strong>CekSize+</strong>
+  </div>
+  <header id="bar">
+    <button id="home" class="brand"><img src="assets/icon.png" alt="" width="26" height="26"></button>
+    <button id="up" class="icon"></button>
+    <nav id="trail"></nav>
+    <input id="search" type="search" spellcheck="false">
+    <button id="scan" class="plain"></button>
+    <button id="more" class="icon"></button>
+    <button id="gear" class="icon"></button>
+  </header>
+
+  <main id="start" hidden>
+    <div class="start-in">
+      <h1></h1><p></p>
+      <div id="volumes"></div>
+      <div class="start-row"><button id="pick" class="primary"></button></div>
+      <section id="recent"></section>
+    </div>
+  </main>
+
+  <main id="work" hidden>
+    <section id="summary">
+      <div id="total"><strong></strong><span></span></div>
+      <div id="core"><div id="corebar"></div><div id="corekey"></div></div>
+    </section>
+    <div id="notice" hidden></div>
+    <div id="split">
+      <section id="left">
+        <div id="tabs" role="tablist"></div>
+        <div id="list"></div>
+      </section>
+      <div id="grip" role="separator" aria-orientation="vertical" tabindex="0"></div>
+      <section id="right">
+        <div id="views"><div id="viewtabs" role="tablist"></div><span class="gap"></span><select id="colorby"></select><select id="metric"></select></div>
+        <div id="stage"><canvas id="canvas" role="img"></canvas><div id="busy" class="wait" role="status" hidden></div></div>
+        <div id="agekey" hidden></div>
+        <div id="picked"></div>
+      </section>
+    </div>
+  </main>
+  <footer id="status"></footer>
+  <div id="tip" hidden></div>
+  <div id="menu" role="menu" hidden></div>
+  <div id="toast" role="status"></div>
+  <div id="dropzone" hidden></div>
+  <dialog id="dialog"></dialog>
+</body>
+</html>
