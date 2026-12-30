@@ -83,10 +83,11 @@ const events = {
 };
 const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
 
-async function start(root) {
+// `check`: go straight to the checkup when the scan is done.
+async function start(root, check = false) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
-  const again = !!S.check && S.rootPath === root; closeCheck();
+  const again = check || (!!S.check && S.rootPath === root); closeCheck();
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
@@ -171,10 +172,11 @@ async function drawDisks(list, again) {
     if (bad) toast(t(verb + '_' + bad, name)); else if (verb === 'unmount') toast(t('unmounted', name));
   };
   const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
+  const optimize = (v) => el('button', { class: 'outlined', title: t('checkupDisk'), 'aria-label': t('checkup') + ': ' + (v.name || v.path), 'data-path': 'check:' + v.path, onclick: () => start(v.path, true) }, icon('spark'), el('span', { textContent: t('checkup') }));
   $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
-    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v))),
+    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v), optimize(v))),
     ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
   if (path) [...$('#volumes').querySelectorAll('[data-path]')].find((b) => b.dataset.path === path)?.focus();
 }
@@ -611,7 +613,7 @@ async function diskMenu() {
   if (mine !== diskAsk || !S.rootPath || $('#dialog').open) return;
   const now = diskNow(), r = $('#disk').getBoundingClientRect();
   const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : v.name }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
-  openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
+  openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path, !!S.check)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
   $('#menu .now')?.focus();
 }
 function openMenu(e, items) {
