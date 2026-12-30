@@ -17,7 +17,7 @@ function el(tag, props = {}, ...kids) {
 const PATHS = {
   hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
-  open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
@@ -75,7 +75,7 @@ const events = {
   },
   // A disk was connected, or is gone.
   disks(m) {
-    if (!S.rootPath) drawDisks(m.list); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
+    if (!S.rootPath) drawDisks(m.list, true); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
     if (m.added.length || m.removed.length) toast([...m.added.map((v) => t('diskIn', name(v))), ...m.removed.map((v) => t('diskOut', name(v)))].join('. '));
   },
   dupes(m) { const n = $('#dupebar'); if (n) { n.firstChild.style.width = percentWidth(m.read / (m.total || 1)); $('#dupestage').textContent = t('dupes' + m.stage); } },
@@ -147,13 +147,25 @@ async function goHome() {
   const rec = cfg.recent.slice(0, 5);
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
-function drawDisks(list) {
-  const at = [...$('#volumes').children].indexOf(document.activeElement), path = document.activeElement?.dataset.path;
-  $('#volumes').replaceChildren(...list.map((v) => el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
+let diskTurn = 0;
+async function drawDisks(list, again) {
+  const mine = ++diskTurn, { off, on } = info.platform === 'linux' ? await host.call('blocks') : { off: [], on: [] }; if (mine !== diskTurn || S.rootPath) return;
+  // A disk just plugged in takes a moment to say what it holds.
+  if (again) setTimeout(() => { if (mine === diskTurn && !S.rootPath) drawDisks(list); }, 1500);
+  const cur = document.activeElement, path = cur?.closest('#volumes') && cur.dataset.path;
+  // Turns the button while the system works, or asks for its password. The list itself changes when the disk does.
+  const act = (verb, d, name) => async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.classList.add('working');
+    const bad = await host.call(verb, d.device).catch(() => 'failed'); b.disabled = false; b.classList.remove('working');
+    if (bad) toast(t(verb + '_' + bad, name)); else if (verb === 'unmount') toast(t('unmounted', name));
+  };
+  const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
+  $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
     el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
-    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) }))));
-  if (at >= 0) [...$('#volumes').children].find((b) => b.dataset.path === path)?.focus();
+    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v))),
+    ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
+  if (path) [...$('#volumes').querySelectorAll('[data-path]')].find((b) => b.dataset.path === path)?.focus();
 }
 function notice() {
   const n = $('#notice'), d = S.root.deniedCount;

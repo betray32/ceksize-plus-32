@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseMounts, disks, elsewhere } from '../src/engine/mounts.js';
+import { parseBlocks, reason } from '../src/main/mounting.js';
 import { filesScript } from '../src/main/files-script.js';
 import { protectedReason } from '../src/main/protect.js';
 
@@ -50,4 +51,15 @@ test('the Files script hands over the right folder', { skip: process.platform ==
   assert.equal(run(), dir); assert.equal(run('file.txt'), dir);
   assert.equal(run(sub), path.join(dir, sub)); assert.equal(run(path.join(dir, sub)), path.join(dir, sub));
   fs.rmSync(dir, { recursive: true });
+});
+test('disks that can be mounted, and the ones that can be unmounted', () => {
+  const part = (path, o) => ({ path, type: 'part', fstype: 'ext4', label: null, size: 1000, mountpoints: [null], ...o });
+  const r = parseBlocks(JSON.stringify({ blockdevices: [
+    { path: '/dev/loop3', type: 'loop', fstype: 'squashfs', mountpoints: ['/snap/x'] }, { path: '/dev/loop4', type: 'loop', fstype: 'ext4', mountpoints: [null] },
+    { path: '/dev/nvme0n1', type: 'disk', fstype: null, mountpoints: [null], children: [part('/dev/nvme0n1p1', { fstype: 'vfat', parttypename: 'EFI System' }), part('/dev/nvme0n1p2', { mountpoints: ['/'] }), part('/dev/nvme0n1p3', { fstype: 'swap' }), part('/dev/nvme0n1p4', { fstype: 'ntfs', label: 'Windows' }), part('/dev/nvme0n1p5', { fstype: 'ntfs', parttypename: 'Windows recovery environment' })] },
+    { path: '/dev/sdb', type: 'disk', fstype: null, mountpoints: [null], children: [part('/dev/sdb1', { fstype: 'exfat', label: 'USB', mountpoints: ['/media/ana/USB'] })] },
+    { path: '/dev/sdc', type: 'disk', fstype: 'vfat', model: 'Pendrive ', size: 5, mountpoints: [null] }, { path: '/dev/sdd', type: 'disk', fstype: 'crypto_LUKS', mountpoints: [null], children: [{ path: '/dev/mapper/x', type: 'crypt', fstype: 'btrfs', mountpoints: ['/mnt/x', '/home'] }] },
+  ] }));
+  assert.deepEqual(r.off.map((d) => [d.device, d.name]), [['/dev/nvme0n1p4', 'Windows'], ['/dev/sdc', 'Pendrive']]); assert.deepEqual(r.on, [{ device: '/dev/sdb1', path: '/media/ana/USB' }]);
+  assert.deepEqual(['GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized: x', 'Error.DeviceBusy: target is busy', 'ENOENT undefined', '1 x'].map(reason), ['denied', 'busy', 'missing', 'failed']);
 });

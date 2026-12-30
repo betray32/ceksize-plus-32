@@ -58,6 +58,9 @@ try {
       await js(`${disk}.click()`); await wait(1500); const t0 = Date.now(); await js('return 1'); await js(`document.querySelector('#home').click()`); await until(`!document.querySelector('#start').hidden && document.querySelector('.vol')`, 'stuck on a disk that does not answer'); console.log('disk that does not answer: left in', Date.now() - t0, 'ms');
       sudo('dmsetup', 'resume', 'cekusb'); await wait(1000); await until(disk, 'the disk did not come back'); await js(`${disk}.click()`); await until(`[...document.querySelectorAll('.row b')].some((b) => b.textContent === 'a')`, 'the disk was not scanned');
       await js(`document.querySelector('#home').click()`); await wait(1500); sudo('umount', '-l', place); await until(`!${disk}`, 'the disk is still listed'); console.log('disk: seen, scanned and gone');
+      const off = `document.querySelector('.vol.off [data-path="/dev/mapper/cekusb"]')`, mounted = `document.querySelector('.eject[data-path="/dev/mapper/cekusb"]')`;
+      await until(off, 'the disk that is not mounted is not offered'); fs.writeFileSync(picture.replace('.png', '-disks.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+      await js(`${off}.click()`); await until(mounted, 'not mounted from the app'); await js(`${mounted}.click()`); await until(off, 'not unmounted from the app'); assert.ok(!fs.readFileSync('/proc/self/mounts', 'utf8').includes('cekusb')); console.log('disk: mounted and unmounted from the app');
     } finally { for (const a of [['dmsetup', 'resume', 'cekusb'], ['umount', '-l', place], ['dmsetup', 'remove', '--retry', 'cekusb'], ['losetup', '-d', loop]]) try { execFileSync('sudo', a, { stdio: 'ignore', timeout: 10000 }); } catch { /* done already */ } }
   }
 

@@ -55,7 +55,7 @@ test('hiding keeps the content and can be undone; scans leave the folder out', {
   assert.equal(fs.readFileSync(path.join(secret, 'a.txt'), 'utf8'), 'hello');
   await assert.rejects(hider.hide(path.join(dir, 'missing')));
   const { store } = await scan(dir, { omit: [secret] }).done;
-  assert.deepEqual([store.files[0], store.dirs[0]], [1, 0]);
+  assert.deepEqual([store.files[0], store.dirs[0]], [process.platform === 'linux' ? 2 : 1, 0]);   // there, .hidden is a file too
   await hider.show(secret, state);
   assert.equal((await scan(dir).done).store.files[0], 2);
 });

@@ -49,17 +49,19 @@ export async function volumes() {
 
 // Tells when a disk appears or goes. Only the list of places is looked at, so sleeping disks are left alone.
 export function watchDisks(tell, every = 2000) {
-  const look = () => { try { return places().join('\n'); } catch { return was; } };
-  let was = '', known = null, busy = false; was = look();
+  // On Linux a disk may be plugged in without being mounted; that only shows here.
+  const plugged = () => { try { return process.platform === 'linux' ? fs.readdirSync('/sys/class/block').filter((n) => !/^(loop|ram|zram)/.test(n)).join() : ''; } catch { return ''; } };
+  const look = () => { try { return places().join('\n') + '\0' + plugged(); } catch { return was; } };
+  let was = '\0', known = null, busy = false; was = look();
   const first = volumes().then((l) => { known ??= l; });
   const timer = setInterval(async () => {
     const is = look(); if (busy || (is === was && !late)) return;
-    busy = true; was = is; late = false;
+    const others = is.split('\0')[1] !== was.split('\0')[1]; busy = true; was = is; late = false;
     try {
-      await first; const list = await volumes(), there = is.split('\n'), has = (l, v) => l.some((x) => x.path === v.path);
+      await first; const list = await volumes(), there = is.split('\0')[0].split('\n'), has = (l, v) => l.some((x) => x.path === v.path);
       const added = list.filter((v) => !has(known, v)), removed = known.filter((v) => !there.includes(v.path));
       known = [...list, ...known.filter((v) => there.includes(v.path) && !has(list, v))];   // one that is only slow has not gone
-      if (added.length || removed.length) tell({ list: known, added, removed });
+      if (added.length || removed.length || others) tell({ list: known, added, removed });
     } finally { busy = false; }
   }, every);
   timer.unref(); return () => clearInterval(timer);

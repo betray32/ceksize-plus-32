@@ -9,6 +9,7 @@ import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
 import * as hider from './hide.js';
 import * as integration from './integration.js';
+import * as mounting from './mounting.js';
 
 const here = import.meta.dirname;
 const UI = path.join(here, '..', 'ui');
@@ -139,6 +140,10 @@ on('scanned', async (root, w) => {
 on('is-folder', isFolder);
 on('home', (_, w) => { w.asking = null; w.root = w.folder = null; w.win.setTitle('CekSize+'); });
 on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['openDirectory'] })).filePaths[0] ?? null);
+on('blocks', () => mounting.blocks());
+on('mount', (device) => mounting.mount(device));
+// Folders of the vault that can be seen are hidden first: afterwards they could not be reached.
+on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) vault.cover(list); }));
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
