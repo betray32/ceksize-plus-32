@@ -11,7 +11,7 @@ import { volumes, watchDisks } from './volumes.js';
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
-const send = (event, data) => port.postMessage({ event, ...data });
+const send = (event, data) => port?.postMessage({ event, ...data });
 const totals = (s) => ({ ...queries.describe(s, 0), deniedCount: s.denied });
 
 // The closest folder to a path that the scan knows, and the names still missing to reach it. Null if the path is outside.

@@ -647,7 +647,7 @@ async function findLost() {
   };
   acts.push(el('button', { class: 'plain', textContent: t('recoverShow'), onclick: recover(true) }), el('button', { class: 'primary', textContent: t('recoverKeep'), onclick: recover(false) }));
   dialog('vault finder', el('h2', { textContent: t('foundN', num(list.length)) }), note, el('label', { class: 'pickall' }, all, t('pickAll')),
-    el('ul', { class: 'lostlist' }, ...boxes.map((b) => el('li', {}, el('label', { title: b.value }, b, el('span', {}, el('b', { textContent: base(b.value) }), el('small', { textContent: b.value })))))), el('div', { class: 'end' }, back, ...acts)); acts[1].focus();
+    el('ul', { class: 'lostlist' }, ...boxes.map((b) => el('li', {}, el('label', { title: b.value }, b, el('span', {}, el('b', { textContent: info.platform === 'darwin' ? base(b.value).replace(/(.)\.noindex$/, '$1') : base(b.value) }), el('small', { textContent: b.value })))))), el('div', { class: 'end' }, back, ...acts)); acts[1].focus();
 }
 const changePassword = (why, then = vaultList) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => then());
 // What each folder of the vault holds, for the list. Counted one by one while the vault is open, and forgotten when it closes.
