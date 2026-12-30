@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from './store.js';
+import { readMounts, elsewhere } from './mounts.js';
 
 // Places that would be counted twice or are not real files.
 const SKIP = {
@@ -17,7 +18,7 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
   const want = Math.max(1, Math.min(64, threads || Math.min(16, os.availableParallelism())));
   const workerData = {
     counter, sep: path.sep,
-    skip: (SKIP[process.platform]?.[root] ?? []).map((s) => s.toLowerCase()),
+    skip: [...(SKIP[process.platform]?.[root] ?? []), ...(process.platform === 'linux' && root === '/' ? elsewhere(readMounts()) : [])].map((s) => s.toLowerCase()),
     omit: omit.map((s) => s.toLowerCase()),
     exclude: exclude.map((s) => s.trim().toLowerCase()).filter(Boolean),
   };

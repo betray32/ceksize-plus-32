@@ -1,7 +1,8 @@
 import { CATEGORIES } from '/shared/categories.js';
-import { t, num, bytes, percent, date, setup } from './i18n.js';
+import { t, num, bytes, percent, date, setup, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
+import { KEYS, keyName } from './keys.js';
 import { loader, seeker, chest, farewell } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
@@ -13,7 +14,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
-  up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
+  star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
@@ -40,7 +41,7 @@ const ask = async (method, args) => { await connected; return new Promise((a, b)
 let cfg, info;
 const S = { root: null, rootPath: '', focus: 0, scanning: false, sel: new Map(), cursor: -1, anchor: -1, tab: 'folders', sort: null, desc: true, only: -1, open: new Set(), rows: [], focusInfo: null, dupes: null, partial: false };
 const TABS = ['folders', 'largest', 'kinds', 'ages', 'dupes', 'empties'];
-const VIEWS = ['tree', 'treemap', 'sunburst', 'bubbles', 'layers'];
+const VIEWS = ['tree', 'pie', 'treemap', 'sunburst', 'bubbles', 'layers'];
 const base = (n) => n.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || n;   // the root's name is its whole path
 const value = (d) => (cfg.metric === 'count' ? (d.dir ? d.files : 1) : cfg.metric === 'size' ? d.size : d.alloc);
 const show = (v) => (cfg.metric === 'count' ? num(v) : bytes(v));
@@ -80,7 +81,7 @@ async function start(root) {
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
   $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
-  controls(); tabs(); status(0); chart = null; shown = {}; ctx.clearRect(0, 0, canvas.width, canvas.height); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
+  controls(); tabs(); status(0); chart = null; shown = {}; blank(); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
   $('#busy').className = 'wait'; busy(t('scanning'), root); message(t('scanning'), true);
   try {
     const recent = await host.call('scanned', root); if (!recent) throw new Error(t('notFolder')); cfg.recent = recent;
@@ -157,7 +158,7 @@ function summary() {
   $('#core').classList.toggle('filtering', S.only >= 0);
   const tip = (c) => ({ onmousemove: (e) => tooltip(e, t(c.name), `${show(c.value)}, ${percent(c.value / total)}`), onmouseleave: () => tooltip() });
   const bar = $('#corebar');
-  if (!bar.children.length) bar.append(...CATEGORIES.map((_, i) => el('button', { style: `flex:0 1 0;background:var(--c${i})` })));
+  if (!bar.children.length) bar.append(...CATEGORIES.map((_, i) => el('button', { style: `flex:0 1 0;--c:var(--c${i});background:var(--c${i})` })));
   S.kinds.cats.forEach((c, i) => { const b = bar.children[i]; b.style.flexGrow = c.value / (total || 1); b.hidden = !c.value; b.className = S.only === i ? 'on' : ''; b.ariaLabel = `${t(c.name)} ${percent(c.value / total)}`; b.onclick = () => pick(i); Object.assign(b, tip(c)); });
   $('#corekey').replaceChildren(...cats.map((c) => el('button', { class: S.only === c.i ? 'on' : '', 'aria-pressed': String(S.only === c.i), onclick: () => pick(c.i) }, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: show(c.value) }))));
 }
@@ -267,23 +268,27 @@ function wire(box) {
 const activate = (d) => (d.dir ? focusOn(d.id) : openItem(d));
 
 // ---------- diagram ----------
-const canvas = $('#canvas'), ctx = canvas.getContext('2d');
-let chart = null, hover = -1, anim = 1, drawTurn = 0, animTurn = 0, shown = {};
+const canvas = $('#canvas'), ctx = canvas.getContext('2d', { alpha: false });   // opaque, so its letters are smoothed like the rest of the window
+function blank() { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; const r = devicePixelRatio, b = canvas.getBoundingClientRect(); ctx.scale(r, r); charts.paintBackdrop(ctx, b.left, b.top, canvas.width / r, canvas.height / r); }
+let chart = null, hover = -1, anim = 1, drawTurn = 0, animTurn = 0, drawnFor = 0, shown = {};
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const still = document.createElement('canvas');
 const diagram = (animate) => patiently(drawDiagram(animate));
 async function drawDiagram(animate) {
-  const box = $('#stage').getBoundingClientRect(), W = Math.floor(box.width), H = Math.floor(box.height), mine = ++drawTurn, id = S.focus, metric = cfg.metric;
+  // The panel can start and end between two screen pixels. The drawing may not: stretched to fit, it would blur.
+  const box = $('#stage').getBoundingClientRect(), r = devicePixelRatio, left = Math.ceil(box.left * r) / r - box.left, top = Math.ceil(box.top * r) / r - box.top;
+  const PW = Math.floor((box.width - left) * r), PH = Math.floor((box.height - top) * r), W = PW / r, H = PH / r, mine = ++drawTurn, id = S.focus, metric = cfg.metric;
   if (W < 40 || H < 40) return;
   let next;
   if (cfg.view === 'tree') next = charts.treeChart(await ask('branches', { id, metric, breadth: [W < 620 ? 6 : 9, 6] }), W, H, metric);
   else if (cfg.view === 'treemap') { const d = await ask('treemap', { id, metric, width: W - 8, height: H - 8 }); for (let i = 0; i < d.boxes.length; i += d.stride) { d.boxes[i] += 4; d.boxes[i + 1] += 4; } next = charts.treemapChart(d, W, H); } else if (cfg.view === 'bubbles') next = charts.bubblesChart(await ask('bubbles', { id, metric }), W, H);
+  else if (cfg.view === 'pie') next = charts.pieChart(await ask('partition', { id, metric, depth: 1, min: 0.012 }), W, H, { total: value(S.focusInfo), show, rest: t('pieRest') });
   else { const d = await ask('partition', { id, metric, depth: cfg.view === 'layers' ? 9 : 6 }); next = cfg.view === 'layers' ? charts.layersChart(d, W, H) : charts.sunburstChart(d, W, H, { value: show(value(S.focusInfo)), name: base(S.focusInfo.name) }); }
   if (mine !== drawTurn) return;
-  const swap = shown.view && shown.view !== cfg.view, r = devicePixelRatio;
+  const swap = shown.view && shown.view !== cfg.view;
   if ((swap || (['tree', 'treemap'].includes(cfg.view) && shown.focus !== id)) && chart && !calm()) ghost();
   const moves = !calm() && !swap && next.follow?.(chart, shown.focus, id);
-  canvas.width = W * r; canvas.height = H * r;
+  drawnFor = r; canvas.width = PW; canvas.height = PH; Object.assign(canvas.style, { left: left + 'px', top: top + 'px', width: W + 'px', height: H + 'px' });
   chart = next; hover = -1; shown = { view: cfg.view, focus: id };
   if (animate) tooltip();
   canvas.setAttribute('aria-label', `${t(cfg.view)}: ${S.focusInfo.name}, ${show(value(S.focusInfo))}`);
@@ -301,13 +306,13 @@ async function drawDiagram(animate) {
 }
 // Leave a copy of the outgoing diagram on top and let CSS dissolve it.
 function ghost() {
-  const g = el('canvas', { class: 'ghost', width: canvas.width, height: canvas.height });
+  const g = el('canvas', { class: 'ghost', width: canvas.width, height: canvas.height, style: canvas.style.cssText });
   g.getContext('2d').drawImage(canvas, 0, 0); $('#stage').append(g); setTimeout(() => g.remove(), 380);
 }
 function paint() {
   if (!chart) return;
   const r = devicePixelRatio;
-  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+  blank(); ctx.setTransform(r, 0, 0, r, 0, 0);
   chart.draw(ctx, { sel: S.sel, hover, colorBy: cfg.colorBy, only: S.only, anim });
   $('#agekey').hidden = cfg.colorBy !== 'age' || cfg.view === 'tree';
   if (chart.pulses && anim === 1) { still.width = canvas.width; still.height = canvas.height; still.getContext('2d').drawImage(canvas, 0, 0); flow(); }
@@ -320,7 +325,7 @@ function flow() {
     if (!chart?.pulses || calm() || !document.hasFocus() || $('#work').hidden) { flowing = false; return; }
     requestAnimationFrame(tick);
     if (anim < 1 || now - lastFlow < 30) return; lastFlow = now;
-    const r = devicePixelRatio; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(still, 0, 0); ctx.setTransform(r, 0, 0, r, 0, 0); chart.pulses(ctx, now, S.only, S.scanning);
+    const r = devicePixelRatio; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(still, 0, 0); ctx.setTransform(r, 0, 0, r, 0, 0); chart.pulses(ctx, now, S.only, S.scanning);
   };
   requestAnimationFrame(tick);
 }
@@ -350,7 +355,8 @@ async function pickCanvas(e) {
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0) pickCanvas(e); });
 canvas.addEventListener('dblclick', async (e) => { const i = local(e); if (i >= 0 && chart.id(i) >= 0) activate(await describe(chart.id(i))); });
 canvas.addEventListener('contextmenu', async (e) => { e.preventDefault(); const at = { clientX: e.clientX, clientY: e.clientY }; if (await pickCanvas({ button: 2, ctrlKey: false, metaKey: false, clientX: e.clientX, clientY: e.clientY })) contextMenu(at); else folderMenu(at); });
-new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && diagram(false), 60); }).observe($('#stage'));
+new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && diagram(false), 60); }).observe($('#stage'), { box: 'device-pixel-content-box' });   // in screen pixels, so moving to a screen with another scale counts too
+for (const e of ['pointermove', 'focus', 'resize']) addEventListener(e, () => { if (drawnFor && drawnFor !== devicePixelRatio && S.focusInfo) { drawnFor = devicePixelRatio; diagram(false); } });   // in case that goes unnoticed
 
 function tooltip(e, title, text) {
   const tip = $('#tip'); if (!e) { tip.hidden = true; return; }
@@ -510,7 +516,12 @@ async function hideItems(list) {
 }
 
 // ---------- settings, export, controls ----------
-async function settingsDialog() {
+function keyMap(open) {
+  const mac = info.platform === 'darwin', es = spanish(), one = (keys) => keys.map((k) => el('kbd', { textContent: keyName(k, mac, es) }));
+  return el('details', { class: 'keys', open }, el('summary', { textContent: t('keys') }), el('dl', {}, ...KEYS.filter(([k]) => k !== 'vault' || vaultOk).flatMap(([k, a, b]) => [el('dt', { textContent: t(k) }),
+    el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))])));
+}
+async function settingsDialog(showKeys = false) {
   const sel = (key, options, num0) => { const s = el('select', { 'aria-label': t(key) }, ...options.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = async () => { await save({ [key]: num0 ? +s.value : s.value }); applyConfig(); if (key === 'lang') settingsDialog(); }; return s; };
   const ig = await host.call('integration');
   const skip = el('input', { value: cfg.exclude.join(', '), placeholder: 'node_modules, .git', onchange: () => save({ exclude: skip.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
@@ -518,12 +529,15 @@ async function settingsDialog() {
   const check = (label, on, fn) => { const c = el('input', { type: 'checkbox', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check' }, c, label); };
   dialog('', el('h2', { textContent: t('settings') }), el('div', { class: 'set' },
     t('language'), sel('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']]), t('theme'), sel('theme', [['dark', t('dark')], ['light', t('light')]]),
+    t('defaultView'), sel('defaultView', VIEWS.map((v) => [v, t(v)])),
     t('units'), sel('units', [['binary', t('binary')], ['decimal', t('decimal')]]), t('threads'), sel('threads', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, n])], true),
     el('div', {}, t('exclude'), el('small', { textContent: t('excludeHelp') })), skip, t('dupMin'), dup),
   check(t('splash'), cfg.splash, (c) => save({ splash: c.checked })),
   check(t('confirmTrash'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
-  ig.supported ? check(t('integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
+  ig.supported ? check(t(info.platform === 'linux' ? 'integrationLinux' : 'integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
+  keyMap(showKeys === true),
   el('div', { class: 'end' }, el('span', { style: 'flex:1;align-self:center;color:var(--ink2)', textContent: 'CekSize+ ' + info.version }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
+  if (showKeys === true) { const m = $('#dialog .keys'); m.scrollIntoView({ block: 'start' }); m.firstChild.focus(); }
 }
 async function exportCsv(filesToo) { const file = await host.call('save-as', { name: 'ceksize', ext: 'csv' }); if (!file) return; try { toast(t('exported', num(await ask('exportCsv', { id: S.focus, file, filesToo })))); } catch (e) { toast(e.message); } }
 async function exportPng() {
@@ -543,20 +557,26 @@ function controls() {
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan');
 }
 function query(text) { $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
+// The star keeps the diagram on screen as the one every folder opens with.
+function starView() {
+  const on = cfg.view === cfg.defaultView, b = $('#star'); b.replaceChildren(icon('star')); b.setAttribute('aria-pressed', String(on)); b.title = b.ariaLabel = t(on ? 'isDefault' : 'makeDefault', t(cfg.view));
+  b.onclick = () => { if (cfg.view === cfg.defaultView) return toast(t('isDefault', t(cfg.view))); save({ defaultView: cfg.view }); starView(); toast(t('isDefault', t(cfg.view))); };
+}
 function applyConfig() {
-  setup(cfg, info.locale); charts.readTheme();
+  setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home');
   $('#viewtabs').ariaLabel = t('viewsLabel');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
+  starView();
   const drop = (id, key, opts, label) => { const s = $(id); s.ariaLabel = label; s.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = () => { S.sort = null; save({ [key]: s.value }); applyConfig(); }; };
   drop('#colorby', 'colorBy', [['kind', t('byKind')], ['age', t('byAge')]], t('byKind')); drop('#metric', 'metric', [['alloc', t('alloc')], ['size', t('size')], ['count', t('count')]], t('measure'));
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
   controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
 }
-$('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = settingsDialog; $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -564,11 +584,22 @@ let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTi
 
 addEventListener('keydown', (e) => {
   if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
+  if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
+  if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
   if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }
   if (!S.rootPath) return;
+  if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
+  if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
+  if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
+    e.preventDefault(); if (e.repeat) return;
+    if (ctrl) { S.tab = TABS[k - 1]; tabs(); return lists(); }
+    if (cfg.view !== VIEWS[k - 1]) { save({ view: VIEWS[k - 1] }); applyConfig(); } return;
+  }
+  if (ctrl && k.toLowerCase() === 'd') { e.preventDefault(); return $('#star').click(); }
+  if (ctrl && k === 'Enter') { e.preventDefault(); return S.sel.size === 1 ? reveal([...S.sel.values()][0]) : undefined; }
   if (k === 'F5' || (ctrl && k.toLowerCase() === 'r')) { e.preventDefault(); if (!S.scanning) start(S.rootPath); return; }
   if (k === 'Delete' || (info.platform === 'darwin' && ctrl && k === 'Backspace')) return removeItems(e.shiftKey);
   if (k === 'Backspace') return S.parent >= 0 && focusOn(S.parent);
@@ -582,10 +613,10 @@ addEventListener('keydown', (e) => {
 let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (f) start(host.pathOf(f)); });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); if (S.rootPath) diagram(false); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop()); if (S.rootPath) diagram(false); });
 host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
 
-info = await host.call('init'); cfg = info.settings; setup(cfg, info.locale); vaultOk = (await host.call('vault')).supported; $('#vault').hidden = !vaultOk;
+info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); vaultOk = (await host.call('vault')).supported; $('#vault').hidden = !vaultOk;
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.
   const sp = $('#splash'), end = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 520); };
   if (!info.splash || info.folder || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }

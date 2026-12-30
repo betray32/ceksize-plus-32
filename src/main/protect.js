@@ -1,13 +1,17 @@
 // Folders the app refuses to delete, whatever the user clicks. Their contents can still be deleted,
 // except for the ones that belong to the operating system.
 import path from 'node:path';
+import { readMounts } from '../engine/mounts.js';
 
-export function protectedReason(target, { platform = process.platform, home, env = process.env } = {}) {
+export function protectedReason(target, { platform = process.platform, home, env = process.env, mounts = platform === 'linux' ? readMounts().map((m) => m.path) : [] } = {}) {
   const P = platform === 'win32' ? path.win32 : path.posix;
   if (!P.isAbsolute(target)) return 'relative';
   const norm = (p) => { const r = P.resolve(p); return platform === 'linux' ? r : r.toLowerCase(); };
   const t = norm(target);
   if (t === norm(P.parse(t).root)) return 'drive';
+  // Where other disks appear: deleting one of these would empty the whole disk.
+  if (platform === 'darwin' && /^\/volumes\/[^/]+$/.test(t)) return 'drive';
+  if (mounts.some((m) => m === t || m.startsWith(t + '/'))) return 'drive';
   const within = (dir) => t === norm(dir) || t.startsWith(norm(dir) + P.sep);
   const contains = (dir) => norm(dir).startsWith(t + P.sep);
 
@@ -22,8 +26,8 @@ export function protectedReason(target, { platform = process.platform, home, env
     system = ['/System', '/bin', '/sbin', '/usr/bin', '/usr/lib', '/usr/sbin', '/usr/libexec', '/usr/share', '/private/etc', '/private/var/db', '/dev'];
     exact = ['/Applications', '/Library', '/Users', '/Volumes', '/private', '/private/var', '/usr', '/opt'];
   } else {
-    system = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/sbin', '/sys', '/usr'];
-    exact = ['/home', '/opt', '/root', '/var', '/mnt', '/media'];
+    system = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/sbin', '/snap', '/sys', '/usr'];
+    exact = ['/home', '/opt', '/root', '/run', '/var', '/mnt', '/media'];
   }
   if (system.some((d) => within(d) || contains(d))) return 'system';
   if (exact.some((d) => t === norm(d) || contains(d))) return 'system';

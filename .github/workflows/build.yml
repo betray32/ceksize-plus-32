@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -53,6 +53,22 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: The packaged app has its native library
         run: node scripts/check-package.mjs
+      - name: Install the .deb and use the app
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p shots
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb ./dist/*.deb
+          desktop-file-validate /usr/share/applications/CekSizePlus.desktop || true
+          cat /usr/share/applications/CekSizePlus.desktop
+          NEED_SANDBOX=1 xvfb-run -a -s '-screen 0 1400x900x24' node scripts/check-linux.mjs /opt/CekSize+/CekSizePlus /usr/share shots/deb.png
+      - name: Use the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          app=$(realpath dist/*.AppImage); chmod +x "$app"
+          EXPECT_EXE="$app" xvfb-run -a -s '-screen 0 1400x900x24' node scripts/check-linux.mjs "$app" /usr/share shots/appimage.png
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with: { name: Linux-pictures, path: shots/, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with:
           name: CekSizePlus-${{ runner.os }}
@@ -60,11 +76,13 @@ jobs:
             dist/*.exe
             dist/*.zip
             dist/*.dmg
+            dist/*.deb
+            dist/*.AppImage
           if-no-files-found: error
           retention-days: 7
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
-        run: gh release view "$TAG" || gh release create "$TAG" --generate-notes --draft || true; gh release upload "$TAG" $(ls dist/*.exe dist/*.zip dist/*.dmg 2>/dev/null) --clobber
+        run: gh release view "$TAG" || gh release create "$TAG" --generate-notes --draft || true; gh release upload "$TAG" $(ls dist/*.exe dist/*.zip dist/*.dmg dist/*.deb dist/*.AppImage 2>/dev/null) --clobber
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

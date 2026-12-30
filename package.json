@@ -2,7 +2,7 @@
   "name": "ceksize-plus",
   "productName": "CekSize+",
   "version": "1.0.0",
-  "description": "Fast disk space analyzer for Windows and macOS",
+  "description": "Fast disk space analyzer for Windows, macOS and Linux",
   "private": true,
   "type": "module",
   "main": "src/main/main.js",
@@ -80,6 +80,28 @@
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
       "include": "build/installer.nsh"
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "synopsis": "See what fills your disk",
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "mac": {
       "icon": "build/icon.png",

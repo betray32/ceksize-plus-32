@@ -21,7 +21,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standar
 
 // ---------- settings ----------
 const DEFAULTS = {
-  lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', colorBy: 'kind',
+  lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', defaultView: 'tree', colorBy: 'kind',
   threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, recent: [],
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');

@@ -1,20 +1,21 @@
 <p align="center"><img src="docs/banner.svg" alt="CekSize+. See what fills your disk." width="100%"></p>
 
-CekSize+ scans a disk or folder in seconds and draws where the space went. Right-click any folder, look at the picture, and clean up from the same window. It runs on Windows and macOS, in English and Spanish, and never sends anything anywhere.
+CekSize+ scans a disk or folder in seconds and draws where the space went. Right-click any folder, look at the picture, and clean up from the same window. It runs on Windows, macOS and Ubuntu, in English and Spanish, and never sends anything anywhere.
 
 <p align="center"><img src="docs/demo.webp" alt="Moving between the tree, map, rings and bubbles diagrams, and opening a folder" width="100%"></p>
 
-## Five ways to look at a disk
+## Six ways to look at a disk
 
 | Diagram | Good for |
 | --- | --- |
 | **Tree** | The overview. Your folder is the trunk, the heaviest folders are its branches, and the roots are the kinds of file that feed it. |
+| **Pie** | Seeing at once what takes the biggest share of a folder. |
 | **Map** | Spotting single huge files. Every rectangle is a file or folder, drawn to scale. |
 | **Rings** | Following a heavy folder inwards, level by level. |
 | **Bubbles** | Comparing folders at a glance. |
 | **Layers** | Seeing how deep the weight sits. |
 
-Colour them by file type or by age. Double-click a folder to go in and press Backspace to go back up: the diagram moves with you.
+Colour them by file type or by age. Double-click a folder to go in and press Backspace to go back up: the diagram moves with you. The star next to the diagram names picks the one every folder opens with.
 
 ## What it does
 
@@ -27,7 +28,10 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
 
-<p align="center"><img src="docs/map.png" alt="The map diagram next to the folder list" width="49%"> <img src="docs/rings.png" alt="The rings diagram" width="49%"></p>
+<p align="center">
+<img src="docs/map.png" alt="The map diagram" width="49%"> <img src="docs/rings.png" alt="The rings diagram" width="49%">
+<img src="docs/pie.png" alt="The pie diagram" width="49%"> <img src="docs/bubbles.png" alt="The bubbles diagram" width="49%">
+</p>
 
 ## Install
 
@@ -36,6 +40,14 @@ Download the installer from [Releases](https://github.com/betray32/ceksize-plus-
 **Windows.** Run `CekSizePlus-…-win-x64.exe`. It adds *Scan with CekSize+* to the right-click menu of folders and drives. On Windows 11 it may be under *Show more options*. The app is not code signed, so SmartScreen can warn you the first time.
 
 **macOS.** Open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel) and drag the app to Applications. It is not notarised, so the first launch needs *System Settings › Privacy & Security › Open Anyway*. Turn on the Finder entry in the app's settings; it appears under *Quick Actions*. To read protected folders, grant Full Disk Access.
+
+**Ubuntu.** Install the `.deb`:
+
+```sh
+sudo apt install ./CekSizePlus-*-linux-*.deb
+```
+
+There is also an `.AppImage` that needs no installing: make it executable and open it. Prefer the `.deb` on Ubuntu 24.04 or later, which does not let an AppImage use Chromium's sandbox, so the app starts without that layer of protection. *Scan with CekSize+* can be added to Files from the app's settings and appears under *Scripts*. The secret vault is not available on Linux, and scans there ask about files one by one, so they are slower.
 
 ## Why it is fast
 
@@ -54,12 +66,18 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Key | Action |
 | --- | --- |
 | Arrows, Enter | Move, expand, go in |
-| Backspace | Up one folder |
-| Space | Preview |
+| Backspace or Alt+Up, Alt+Home | Up one folder, back to the start |
+| 1 to 6, Ctrl+1 to 6 | Change the diagram, change the list |
+| Ctrl+D | Always open with this diagram |
+| Space, Ctrl+Enter | Preview, show in folder |
+| Ctrl+A, Ctrl+C | Select all, copy path |
 | Delete, Shift+Delete | Move to trash, delete permanently |
 | Ctrl+F, Ctrl+O, Ctrl+N | Search, choose a folder, new window |
-| Ctrl+B | Secret vault |
+| Ctrl+B, Ctrl+, | Secret vault, settings |
 | F5, Esc | Scan again, stop |
+| F1 | All the shortcuts |
+
+On a Mac use Cmd instead of Ctrl.
 
 ## Build it
 

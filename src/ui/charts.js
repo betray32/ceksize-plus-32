@@ -1,4 +1,4 @@
-// The five diagrams. Each builder returns { draw(ctx, state), hit(x, y) -> index, id(i), at(i) }.
+// The six diagrams. Each builder returns { draw(ctx, state), hit(x, y) -> index, id(i), at(i) }.
 // The geometry of all but the tree comes from the engine; this file only paints it.
 import { bytes, num, percent, t } from './i18n.js';
 
@@ -8,7 +8,7 @@ export function readTheme() {
   const s = getComputedStyle(document.documentElement), v = (n) => s.getPropertyValue(n).trim();
   css = {
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
-    ground: v('--ground'), panel: v('--panel'), raised: v('--raised'), line: v('--line'), ink: v('--ink'), ink2: v('--ink2'), accent: v('--accent'),
+    glass: parseFloat(v('--glass')) / 100, ground: v('--ground'), panel: v('--panel'), raised: v('--raised'), line: v('--line'), ink: v('--ink'), ink2: v('--ink2'), accent: v('--accent'),
     kind: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => v('--c' + i)), age: [0, 1, 2, 3, 4, 5].map((i) => v('--a' + i)),
   };
   mixes.clear();
@@ -28,8 +28,39 @@ const MONTH = 30.44 * 86400, LIMITS = [1, 6, 12, 24, 60].map((m) => m * MONTH);
 export const ageIndex = (mtime) => { const a = Date.now() / 1000 - mtime, i = LIMITS.findIndex((l) => a < l); return i < 0 ? 5 : i; };
 const base = (st, cat, mtime) => (st.colorBy === 'age' ? css.age[ageIndex(mtime)] : css.kind[cat]);
 const dimmed = (st, cat) => st.only >= 0 && cat !== st.only;
-export const font = (px, weight = 550, stretch = '') => `${weight} ${stretch} ${px}px Mona, system-ui, sans-serif`;
+export const TYPE = 1.05;     // the same factor as --type in style.css
+export const font = (px, weight = 550, stretch = '') => `${weight} ${stretch} ${(px * TYPE).toFixed(2)}px Mona, system-ui, sans-serif`;
+// Letters are sharp only when they start on a whole screen pixel, across and down.
+const drops = new Map();
+function snapped(ctx, how, text, x, y) {
+  const r = devicePixelRatio, align = ctx.textAlign, line = ctx.textBaseline, key = ctx.font + line;
+  if (align === 'center') x -= ctx.measureText(text).width / 2;
+  let drop = drops.get(key);
+  if (drop === undefined) { ctx.textBaseline = 'alphabetic'; const below = ctx.measureText('x').fontBoundingBoxAscent; ctx.textBaseline = line; drops.set(key, drop = below - ctx.measureText('x').fontBoundingBoxAscent); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx[how](text, Math.round(x * r) / r, Math.round((y + drop) * r) / r);
+  ctx.textAlign = align; ctx.textBaseline = line;
+}
+const write = (ctx, text, x, y) => snapped(ctx, 'fillText', text, x, y), outline = (ctx, text, x, y) => snapped(ctx, 'strokeText', text, x, y);
 
+const clear = (color, a) => color + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+// Tinted glass with a lit edge: what is behind shows through, and the colour gathers towards the edge, away
+// from the names. `light` is an empty gradient from the dark side to the lit one. Shapes too small for an edge
+// are simply lit. Expects the path to be set.
+function neon(ctx, color, strength, roomy, light) {
+  if (light && roomy) { light.addColorStop(0, clear(color, strength * 0.55)); light.addColorStop(1, clear(color, strength * 1.35)); }
+  ctx.fillStyle = !roomy ? clear(color, 0.8) : light ?? clear(color, strength); ctx.fill();
+  if (roomy) { ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke(); }
+}
+// The light behind the glass, the same in the page and in the diagrams: [across, down, reach, colour].
+const LIGHTS = { dark: [[0.06, 0, 1, '#0a5cff', 0.34], [0.97, 1, 0.92, '#8a2bff', 0.3], [0.5, 1.12, 0.6, '#ff2d8a', 0.13]], light: [[0.06, 0, 1, '#2b7bff', 0.16], [0.97, 1, 0.92, '#8a3dff', 0.13], [0.5, 1.12, 0.6, '#ff2d8a', 0.06]] };
+const reach = (r) => r * Math.min(0.92 * innerHeight, 0.62 * innerWidth);      // never as far as the window buttons
+export const backdrop = () => LIGHTS[css.dark ? 'dark' : 'light'].map(([x, y, r, c, a]) => `radial-gradient(circle calc(${r} * min(92vh, 62vw)) at ${x * 100}% ${y * 100}%, ${clear(c, a)}, ${c}00)`).join();
+export function paintBackdrop(ctx, left, top, w, h) {
+  ctx.fillStyle = css.ground; ctx.fillRect(0, 0, w, h);
+  for (const [x, y, r, c, a] of LIGHTS[css.dark ? 'dark' : 'light']) { const X = x * innerWidth - left, Y = y * innerHeight - top, g = ctx.createRadialGradient(X, Y, 0, X, Y, reach(r)); g.addColorStop(0, clear(c, a)); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }
+  ctx.fillStyle = clear(css.panel, css.glass); ctx.fillRect(0, 0, w, h);
+}
 const widths = new Map();
 function fit(ctx, text, max) {
   if (max < 14) return '';
@@ -97,19 +128,18 @@ export function treemapChart(d, W, H) {
         ctx.globalAlpha = dimmed(st, cats[i]) && !dirs[i] ? 0.16 : 1;
         const r = Math.min(3, w / 4, h / 4);
         ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
-        if (id < 0) { ctx.fillStyle = mix(color, css.panel, css.dark ? 0.74 : 0.62); ctx.fill(); ctx.globalAlpha = 1; continue; }
-        if (dirs[i]) { ctx.fillStyle = mix(css.panel, css.raised, 0.35 + 0.12 * (b[k + 5] % 3)); ctx.fill(); } else {
-          ctx.fillStyle = mix(color, css.ground, css.dark ? 0.5 : st.colorBy === 'age' ? 0.52 : 0.42); ctx.fill();
-          if (w > 5 && h > 5) { ctx.fillStyle = color; ctx.fillRect(x, y + h - Math.min(3, h / 3), w, Math.min(3, h / 3)); }
+        if (id < 0) { ctx.fillStyle = clear(color, 0.24); ctx.fill(); ctx.globalAlpha = 1; continue; }
+        if (dirs[i]) { ctx.fillStyle = clear(css.raised, 0.4); ctx.fill(); } else {
+          neon(ctx, color, 0.42, w > 5 && h > 5, w > 16 && h > 16 ? ctx.createLinearGradient(x, y, x + w * 0.4, y + h) : null);
         }
         const sel = st.sel.has(id), hot = i === st.hover;
         if (sel || hot) { ctx.strokeStyle = sel ? css.accent : css.ink; ctx.lineWidth = sel ? 2 : 1.2; ctx.globalAlpha = 1; ctx.stroke(); }
         if (names[id] && w > 30 && h > 11) {
           const big = !dirs[i] && w > 120 && h > 60;
-          ctx.font = font(big ? 13 : 11.5, dirs[i] ? 650 : 550, 'semi-condensed');
+          ctx.font = font(big ? 13 : 11.5, dirs[i] ? 650 : 550);
           ctx.fillStyle = css.ink;
           const label = fit(ctx, names[id], w - 10);
-          if (label) ctx.fillText(label, x + 5, y + (dirs[i] ? Math.min(10, h / 2) : big ? 14 : Math.min(11, h / 2)));
+          if (label) write(ctx, label, x + 5, y + (dirs[i] ? Math.min(10, h / 2) : big ? 14 : Math.min(11, h / 2)));
         }
         ctx.globalAlpha = 1;
       }
@@ -145,15 +175,14 @@ export function sunburstChart(d, W, H, center) {
         const color = base(st, cats[i], ages[i]);
         ctx.globalAlpha = dimmed(st, cats[i]) ? 0.14 : 1;
         ctx.beginPath(); ctx.arc(cx, cy, r1, a0, a1); ctx.arc(cx, cy, r0, a1, a0, true); ctx.closePath();
-        ctx.fillStyle = mix(color, css.ground, dirs[i] ? (css.dark ? 0.34 : 0.3) + 0.07 * (l - 1) : 0.08);
-        ctx.fill();
+        neon(ctx, color, dirs[i] ? 0.44 - 0.04 * (l - 1) : 0.5, (a1 - a0) * r0 > 4, ctx.createRadialGradient(cx, cy, r0, cx, cy, r1));
         const id = s[k + 2], sel = st.sel.has(id);
         if (sel || i === st.hover) { ctx.globalAlpha = 1; ctx.strokeStyle = sel ? css.accent : css.ink; ctx.lineWidth = 2; ctx.stroke(); }
         const mid = (r0 + r1) / 2, arc = (a1 - a0) * mid;
         if (names[id] && grow === 1 && r1 - r0 > 26 && arc > 15) {
           ctx.save(); ctx.translate(cx, cy);
           const am = (a0 + a1) / 2, flip = Math.cos(am) < 0;
-          ctx.fillStyle = css.ink; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.font = font(11.5, 600, 'semi-condensed');
+          ctx.fillStyle = css.ink; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.font = font(11.5, 600);
           if (arc > (r1 - r0) * 1.6 && a1 - a0 < 2.4) {
             const down = Math.sin(am) > 0; // tangential
             ctx.rotate(am + (down ? -Math.PI / 2 : Math.PI / 2));
@@ -163,9 +192,64 @@ export function sunburstChart(d, W, H, center) {
         }
       }
       ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = css.ink;
-      ctx.font = font(Math.max(14, hole * 0.32), 730, 'semi-expanded'); ctx.fillText(center.value, cx, cy - 6);
-      ctx.font = font(12, 500); ctx.fillStyle = css.ink2; ctx.fillText(fit(ctx, center.name, hole * 1.7), cx, cy + hole * 0.28);
+      ctx.font = font(Math.max(14, hole * 0.32), 730, 'semi-expanded'); write(ctx, center.value, cx, cy - 6);
+      ctx.font = font(12, 500); ctx.fillStyle = css.ink2; write(ctx, fit(ctx, center.name, hole * 1.7), cx, cy + hole * 0.28);
       ctx.textAlign = 'left';
+    },
+  };
+}
+
+// What is directly inside the folder. The engine leaves out the small ones; together they are the last slice.
+export function pieChart(d, W, H, { total, show, rest }) {
+  const known = Array.from(d.slices), sum = d.cats.length ? known.at(-3) : 0, more = total > 0 && sum < 0.9995;
+  if (more) known.push(sum, 1, -1, 1);
+  const m = motion('slice', known, W, H), n = known.length / 4;
+  const cats = [...d.cats, 7], ages = d.ages, dirs = [...d.dirs, 0], { names } = d;
+  const room = Math.max(76, Math.min(150, W * 0.2)), cx = W / 2, cy = H / 2, LINE = 36, top = 6 + LINE / 2, low = H - 6 - LINE / 2;
+  // Names go beside the pie and slide away from its middle until none touch, so their lines stay outside it.
+  // The pie shrinks to make room for them; if a side is still too full, its smallest stay unnamed.
+  let R = Math.max(30, Math.min(H / 2 - 26, W / 2 - room - 26)), tags;
+  const place = (limit) => {
+    let fits = true; tags = [];
+    for (const side of [-1, 1]) {
+      let list = [];
+      for (let i = 0; i < n; i++) { const a = (known[i * 4] + known[i * 4 + 1]) / 2 * TAU - TAU / 4; if ((Math.cos(a) < 0 ? -1 : 1) === side) list.push({ i, a, side, part: known[i * 4 + 1] - known[i * 4], y: cy + Math.sin(a) * (R + 16) }); }
+      list = list.sort((a, b) => b.part - a.part).slice(0, limit).sort((a, b) => a.y - b.y);
+      const first = list.findIndex((t) => t.y >= cy), half = first < 0 ? list.length : first;
+      for (let j = half; j < list.length; j++) if (j) list[j].y = Math.max(list[j].y, list[j - 1].y + LINE);
+      for (let j = half - 2; j >= 0; j--) list[j].y = Math.min(list[j].y, list[j + 1].y - LINE);
+      if (list.length && (list[0].y < top || list.at(-1).y > low)) fits = false;
+      tags.push(...list);
+    }
+    return fits;
+  };
+  const full = R;
+  for (let limit = Math.max(1, Math.floor((H - 12) / LINE)); ; limit--) { R = full; let ok; while (!(ok = place(limit)) && R > full * 0.72) R -= 4; if (ok || limit <= 1) break; }
+  return {
+    ...m, n, id: (i) => known[i * 4 + 2],
+    hit(x, y) { const r = Math.hypot(x - cx, y - cy), a = ((Math.atan2(y - cy, x - cx) / TAU) + 1.25) % 1; if (r > R + 6) return tags.find((t) => Math.abs(y - t.y) < LINE / 2 && (x - cx) * t.side > R + 22 && known[t.i * 4 + 2] >= 0)?.i ?? -1; for (let i = 0; i < d.cats.length; i++) if (a >= known[i * 4] && a < known[i * 4 + 1]) return i; return -1; },
+    draw(ctx, st) {
+      const s = m.cur, g = st.anim; ctx.lineJoin = 'round'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < n; i++) {
+        const a0 = s[i * 4] * TAU * g - TAU / 4, a1 = s[i * 4 + 1] * TAU * g - TAU / 4, id = known[i * 4 + 2], sel = id >= 0 && st.sel.has(id), lit = sel || i === st.hover, out = n < 2 ? 0 : lit ? 8 : 2;
+        if (a1 <= a0) continue;
+        const x = cx + Math.cos((a0 + a1) / 2) * out, y = cy + Math.sin((a0 + a1) / 2) * out;
+        ctx.globalAlpha = dimmed(st, cats[i]) ? 0.14 : 1;
+        ctx.beginPath(); if (n > 1) ctx.moveTo(x, y); ctx.arc(x, y, R, a0, a1); ctx.closePath();
+        const color = i >= d.cats.length ? css.ink2 : base(st, cats[i], ages[i]);
+        if (css.dark && R > 60) { ctx.shadowColor = clear(color, lit ? 0.9 : 0.4); ctx.shadowBlur = (lit ? 26 : 14) * devicePixelRatio; }
+        neon(ctx, color, id < 0 ? 0.2 : 0.5 - 0.09 * (i % 3), true, ctx.createRadialGradient(x, y, R * 0.12, x, y, R)); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+        if (lit) { ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, R, a0, a1); ctx.strokeStyle = sel ? css.accent : css.ink; ctx.lineWidth = 3; ctx.stroke(); }
+      }
+      if (g === 1) for (const { i, a, side, part, y } of tags) {
+        ctx.globalAlpha = dimmed(st, cats[i]) ? 0.3 : 1;
+        const x = cx + side * (R + 26), wide = W / 2 - R - 34;
+        ctx.strokeStyle = css.ink2; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (R + 3), cy + Math.sin(a) * (R + 3)); ctx.lineTo(cx + side * Math.max(Math.abs(Math.cos(a)) * (R + 12), R * 0.2), y); ctx.lineTo(x - side * 4, y); ctx.stroke();
+        const put = (text, yy, f, c) => { ctx.font = f; const l = fit(ctx, text, wide); if (!l) return; ctx.fillStyle = c; write(ctx, l, side < 0 ? x - ctx.measureText(l).width : x, yy); };
+        const id = known[i * 4 + 2];
+        put(id < 0 ? rest : names[id] ?? '', y - 7, font(12.5, 620), css.ink); const both = `${percent(part)}, ${show(part * total)}`; ctx.font = font(11.5, 500); put(fit(ctx, both, wide) === both ? both : percent(part), y + 9, font(11.5, 500), css.ink2);
+      }
+      ctx.globalAlpha = 1;
     },
   };
 }
@@ -188,10 +272,10 @@ export function layersChart(d, W, H) {
         const gap = Math.min(1, bw / 4), color = base(st, cats[i], ages[i]);
         ctx.globalAlpha = dimmed(st, cats[i]) ? 0.14 : 1;
         ctx.beginPath(); ctx.roundRect(x + gap, y + 1, Math.max(0.5, bw - gap * 2), h - 2, Math.min(4, bw / 4));
-        ctx.fillStyle = mix(color, css.ground, dirs[i] ? 0.5 : 0.15); ctx.fill();
+        neon(ctx, color, dirs[i] ? 0.36 : 0.5, bw > 5, ctx.createLinearGradient(0, y, 0, y + h));
         const id = s[k + 2], sel = st.sel.has(id);
         if (sel || i === st.hover) { ctx.globalAlpha = 1; ctx.strokeStyle = sel ? css.accent : css.ink; ctx.lineWidth = 2; ctx.stroke(); }
-        if (names[id] && bw > 32) { ctx.fillStyle = css.ink; ctx.font = font(12, 600, 'semi-condensed'); const label = fit(ctx, names[id], bw - 14); if (label) ctx.fillText(label, x + 7, y + (h > 46 ? 15 : h / 2)); }
+        if (names[id] && bw > 32) { ctx.fillStyle = css.ink; ctx.font = font(12, 600); const label = fit(ctx, names[id], bw - 14); if (label) write(ctx, label, x + 7, y + (h > 46 ? 15 : h / 2)); }
       }
       ctx.globalAlpha = 1;
     },
@@ -213,14 +297,14 @@ export function bubblesChart(d, W, H) {
         const color = base(st, cats[i], ages[i]);
         ctx.globalAlpha = dimmed(st, cats[i]) ? 0.14 : 1;
         ctx.beginPath(); ctx.arc(x, y, Math.max(0.4, r), 0, TAU);
-        if (open) { ctx.fillStyle = mix(css.panel, color, 0.13); ctx.fill(); ctx.strokeStyle = mix(color, css.panel, 0.35); ctx.lineWidth = 1.2; ctx.stroke(); } else { ctx.fillStyle = mix(color, css.ground, 0.22); ctx.fill(); }
+        neon(ctx, color, open ? 0.13 : 0.46, r > 3, r > 7 ? ctx.createRadialGradient(x, y, r * 0.35, x, y, r) : null);
         const sel = st.sel.has(id);
         if (sel || i === st.hover) { ctx.globalAlpha = 1; ctx.strokeStyle = sel ? css.accent : css.ink; ctx.lineWidth = 2; ctx.stroke(); }
-        if (g === 1 && !open && r > 17) { ctx.fillStyle = css.ink; ctx.font = font(Math.min(13, 8 + r / 9), 600, 'semi-condensed'); const l = fit(ctx, names[id], r * 1.7); if (l) ctx.fillText(l, x, y); }
+        if (g === 1 && !open && r > 17) { ctx.fillStyle = css.ink; ctx.font = font(Math.min(13, 8 + r / 9), 600); const l = fit(ctx, names[id], r * 1.7); if (l) write(ctx, l, x, y); }
         if (g === 1 && open && c[k + 4] === 1 && r > 34) late.push([names[id], x, y - r + 13, r]);
       }
       ctx.globalAlpha = 1; ctx.font = font(12, 680); ctx.lineWidth = 4; ctx.lineJoin = 'round';
-      for (const [name, x, y, r] of late) { const l = fit(ctx, name, r * 1.4); if (!l) continue; ctx.strokeStyle = css.panel; ctx.strokeText(l, x, y); ctx.fillStyle = css.ink; ctx.fillText(l, x, y); }
+      for (const [name, x, y, r] of late) { const l = fit(ctx, name, r * 1.4); if (!l) continue; ctx.strokeStyle = css.panel; outline(ctx, l, x, y); ctx.fillStyle = css.ink; write(ctx, l, x, y); }
       ctx.textAlign = 'left';
     },
   };
@@ -346,16 +430,17 @@ export function treeChart({ tree, kinds }, W, H, metric) {
       if (a === 1) {
         for (const o of items) if (!o.leaf) {
           const y = o.y + o.s * 0.4 + 10, max = o.w - 10; if (max < 34) continue;
-          const text = (s, yy, f, c) => { ctx.font = f; const l = fit(ctx, s, max); if (!l) return; ctx.lineWidth = 5; ctx.strokeStyle = css.panel; ctx.strokeText(l, o.x, yy); ctx.fillStyle = c; ctx.fillText(l, o.x, yy); };
-          text(o.k.name, y, font(12.5, 650, 'semi-condensed'), css.ink); text(show(o.k.value), y + 14, font(11.5, 500, 'semi-condensed'), css.ink2);
+          // A long name gets narrower letters before it gets cut.
+          const text = (s, yy, px, weight, c) => { ctx.font = font(px, weight); let l = fit(ctx, s, max); if (l !== s) { ctx.font = font(px, weight, 'semi-condensed'); l = fit(ctx, s, max); } if (!l) return; ctx.lineWidth = 5; ctx.strokeStyle = css.panel; outline(ctx, l, o.x, yy); ctx.fillStyle = c; write(ctx, l, o.x, yy); };
+          text(o.k.name, y, 12.5, 620, css.ink); text(show(o.k.value), y + 15, 11.5, 500, css.ink2);
         }
-        if (tree.hidden) { ctx.font = font(11.5, 500); ctx.fillStyle = css.ink2; ctx.textAlign = 'left'; ctx.fillText(t('hiddenKids', num(tree.hidden)), 10, base0 + 20); ctx.textAlign = 'center'; }
+        if (tree.hidden) { ctx.font = font(11.5, 500); ctx.fillStyle = css.ink2; ctx.textAlign = 'left'; write(ctx, t('hiddenKids', num(tree.hidden)), 10, base0 + 20); ctx.textAlign = 'center'; }
       }
       for (const r of rootOrder) {
         ctx.globalAlpha = dimmed(st, r.cat) ? 0.2 : 1;
         ctx.beginPath(); ctx.roundRect(r.x - r.s / 2, r.y - r.s / 2, r.s, r.s, 2); ctx.fillStyle = css.kind[r.cat]; ctx.fill(); ctx.strokeStyle = mix(css.kind[r.cat], '#ffffff', 0.45); ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.font = font(11.5, 600, 'semi-condensed'); ctx.fillStyle = css.ink; ctx.fillText(fit(ctx, t(r.name), rw - 6), r.x, r.y + 22);
-        ctx.font = font(11, 500, 'semi-condensed'); ctx.fillStyle = css.ink2; ctx.fillText(percent(r.value / total), r.x, r.y + 35);
+        ctx.font = font(11.5, 600); ctx.fillStyle = css.ink; write(ctx, fit(ctx, t(r.name), rw - 6), r.x, r.y + 22);
+        ctx.font = font(11, 500); ctx.fillStyle = css.ink2; write(ctx, percent(r.value / total), r.x, r.y + 37);
       }
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
     },

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { readMounts, disks } from './mounts.js';
 
 const soon = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(no, ms, new Error('timeout')))]);
 
@@ -17,8 +18,9 @@ if (process.platform === 'win32') {
 export async function volumes() {
   let roots;
   if (process.platform === 'win32') roots = Array.from({ length: 24 }, (_, i) => String.fromCharCode(67 + i) + ':\\');
+  else if (process.platform === 'linux') roots = disks(readMounts());
   else {
-    const dir = process.platform === 'darwin' ? '/Volumes' : '/mnt';
+    const dir = '/Volumes';
     let list = [];
     try { list = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name)); } catch { /* none */ }
     roots = ['/', ...list];
