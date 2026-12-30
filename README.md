@@ -94,4 +94,4 @@ On macOS, Spotlight can still find the files inside.
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use. Bundled: [Mona Sans](https://github.com/github/mona-sans) (OFL 1.1), [koffi](https://koffi.dev) (MIT), [d3-hierarchy](https://github.com/d3/d3-hierarchy) (ISC).
+[MIT](LICENSE). Bundled: [Mona Sans](https://github.com/github/mona-sans) (OFL 1.1), [koffi](https://koffi.dev) (MIT), [d3-hierarchy](https://github.com/d3/d3-hierarchy) (ISC).

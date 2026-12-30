@@ -15,7 +15,7 @@
     "type": "git",
     "url": "git+https://github.com/betray32/ceksize-plus-32.git"
   },
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "MIT",
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
