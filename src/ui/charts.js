@@ -429,7 +429,7 @@ export function treeChart({ tree, kinds }, W, H, metric) {
       glow(false); ctx.globalAlpha = 1;
       if (a === 1) {
         for (const o of items) if (!o.leaf) {
-          const y = o.y + o.s * 0.4 + 10, max = o.w - 10; if (max < 34) continue;
+          const y = o.y + o.s * (o.k.dir ? 0.4 : 0.5) + 13, max = o.w - 10; if (max < 34) continue;
           // A long name gets narrower letters before it gets cut.
           const text = (s, yy, px, weight, c) => { ctx.font = font(px, weight); let l = fit(ctx, s, max); if (l !== s) { ctx.font = font(px, weight, 'semi-condensed'); l = fit(ctx, s, max); } if (!l) return; ctx.lineWidth = 5; ctx.strokeStyle = css.panel; outline(ctx, l, o.x, yy); ctx.fillStyle = c; write(ctx, l, o.x, yy); };
           text(o.k.name, y, 12.5, 620, css.ink); text(show(o.k.value), y + 15, 11.5, 500, css.ink2);

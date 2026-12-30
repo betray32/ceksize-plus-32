@@ -130,3 +130,15 @@ test('after a removal, the folders above get their kind and date again', async (
   const { root } = await call('remove', { ids: [video.id] }), after = await call('describe', { id: mix.id });
   assert.notEqual(after.cat, mix.cat); assert.equal(root.files, 1);
 });
+test('a scan set aside comes back as it was after visiting another folder', async (t) => {
+  const { handle } = await import('../src/engine/process.js');
+  const call = async (method, args) => { const r = await handle({ id: 1, method, args }); assert.ok(!r.error, r.error); return r.result; };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-visit-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const d of ['a/in', 'b', 'c']) { fs.mkdirSync(path.join(dir, d), { recursive: true }); fs.writeFileSync(path.join(dir, d, 'x'), 'x'); }
+  const at = (d) => path.join(dir, d);
+  await call('scan', { root: at('a') }); const id = await call('locate', { path: at('a/in') }); assert.deepEqual(await call('path', { ids: [id] }), [at('a/in')]);
+  await call('scan', { root: at('b'), keep: 'put' }); await call('scan', { root: at('c'), keep: 'hold' }); await call('scan', { root: at('c'), keep: 'hold' });
+  assert.equal((await call('back')).files, 1); assert.deepEqual(await call('path', { ids: [id] }), [at('a/in')]); assert.equal(await call('back'), null);
+  assert.equal(await call('locate', { path: at('a/in/gone') }), id); assert.equal(await call('locate', { path: at('b') }), 0); assert.equal(await call('locate', { path: at('a') + 'in' }), 0, 'a sibling whose name starts the same');
+  await call('scan', { root: at('b'), keep: 'put' }); await call('scan', { root: at('c') }); assert.equal(await call('back'), null, 'any other scan drops it');
+});

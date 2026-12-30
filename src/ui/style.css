@@ -130,16 +130,11 @@ dialog.view { width: min(1000px, 92vw); } dialog.view img, dialog.view video { d
 
 /* splash */
 #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; background: #01002e; color: #e9fbff; -webkit-app-region: no-drag; }
-#splash .art { position: relative; width: min(58vh, 60vw); aspect-ratio: 1; mask-image: radial-gradient(circle, #000 60%, transparent 71%); }
-#splash img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-#splash strong { font-size: calc(40px * var(--type)); font-weight: 780; font-stretch: 125%; opacity: 0; margin-top: -8px; }
-#splash.go img { opacity: 1; mask-image: linear-gradient(to top, #000 44%, transparent 56%); mask-size: 100% 230%; animation: light 1.15s cubic-bezier(.35, 0, .2, 1) both; }
-#splash.go .surge { mask-image: linear-gradient(to top, transparent 42%, #000 50%, transparent 58%); filter: brightness(1.9) blur(1px); mix-blend-mode: screen; animation: light 1.3s cubic-bezier(.35, 0, .2, 1) both; }
-#splash.go .art { animation: settle 2.1s cubic-bezier(.2, .7, .2, 1) both; }
+#splash .art { width: round(min(66vh, 70vw), 2px); aspect-ratio: 1; }
+#splash img { display: block; width: 100%; height: 100%; }
+#splash strong { line-height: 50px; font-size: calc(40px * var(--type)); font-weight: 780; font-stretch: 125%; opacity: 0; margin-top: 6px; }
 #splash.go strong { animation: word .7s .75s cubic-bezier(.2, .8, .2, 1) both; }
 #splash.out { opacity: 0; scale: 1.06; filter: blur(6px); transition: opacity .5s, scale .5s, filter .5s; pointer-events: none; }
-@keyframes light { from { mask-position: 0 0; } to { mask-position: 0 100%; } }
-@keyframes settle { from { transform: scale(.93); filter: drop-shadow(0 0 0 #14dcff00); } to { transform: none; filter: drop-shadow(0 0 34px #14dcff55); } }
 @keyframes word { from { opacity: 0; letter-spacing: .24em; } to { opacity: 1; letter-spacing: 0; } }
 
 /* motion that answers an action */
@@ -261,9 +256,16 @@ dialog.ask .end { justify-content: center; } dialog.ask .end button { flex: 1; p
 .rising { display: block; margin: 0 auto 12px; overflow: visible; } .rising .body, .rising .thing path { stroke: #bdf3ff; stroke-width: 2.5; stroke-linejoin: round; } .rising .body { filter: drop-shadow(0 0 12px #12b4ff80); } .rising .back { fill: #010318; stroke: #bdf3ff; stroke-width: 2.5; stroke-linejoin: round; }
 .rising .strap { fill: none; stroke: #ffffff4d; stroke-width: 5; } .rising .lock { fill: #eaf6ff; } .rising .hole { stroke: #0a3fd0; stroke-width: 5; stroke-linecap: round; } .rising .beam { fill: #12dcff; opacity: .2; filter: blur(8px); }
 .rising .thing { filter: drop-shadow(0 0 12px #12dcffb0); animation: emerge .7s .08s cubic-bezier(.2, .8, .2, 1.15) backwards, float 3s .8s ease-in-out infinite alternate; } @keyframes emerge { from { transform: translateY(52px); } } @keyframes float { to { transform: translateY(-5px); } }
-.many .look { display: none; }
 @media (max-height: 640px) { .safe .top { height: 32px; border-radius: 20px 20px 0 0; } .safe .inside { max-height: max(150px, 92vh - 262px); } dialog.vault.inbox { max-height: 94vh; padding-block: 8px; } dialog.inbox .end { margin-top: 8px; } }
-/* Each folder's buttons: a quiet strip along the bottom, with the same margin on both sides */
-.safe:not(.many) .tile { padding: 14px 12px 8px; } .safe:not(.many) .acts { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: auto 0 0; padding: 7px 0 0; border-top: 1px solid #ffffff1f; }
-.safe:not(.many) .out { margin-right: auto; padding: 4px 9px 4px 7px; gap: 5px; border-color: #0000; background: #12dcff1f; font-size: calc(12.5px * var(--type)); } .safe:not(.many) .out .i { width: 14px; height: 14px; } .safe:not(.many) .out:hover { background: #12dcff; }
-.safe:not(.many) .what { margin-bottom: 10px; } .safe:not(.many) .missing .out { margin: 0 auto; padding-inline: 11px; }
+/* Each folder's buttons: opening and showing in the corners, scanning and taking out in a quiet strip below */
+.safe .look { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 8px; color: #dbe9ff; font-weight: 620; white-space: nowrap; transition: background .15s, color .15s; } .safe .look .i { width: 16px; height: 16px; } .safe .look:hover { background: #ffffff26; color: #fff; }
+.safe:not(.many) .tile { padding: 14px 10px 8px; } .safe:not(.many) .what { margin-bottom: 10px; } .safe:not(.many) .acts { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 6px; margin: auto 0 0; padding: 7px 0 0; border-top: 1px solid #ffffff1f; }
+.safe:not(.many) .out, .safe:not(.many) .look { flex: 1 1 0; justify-content: center; padding: 5px 6px; gap: 5px; font-size: calc(12.5px * var(--type)); } .safe:not(.many) .out .i, .safe:not(.many) .look .i { width: 14px; height: 14px; }
+.safe:not(.many) .out { order: 2; border-color: #0000; background: #12dcff1f; } .safe:not(.many) .out:hover { background: #12dcff; } .safe:not(.many) .look { background: #ffffff12; } .safe:not(.many) .look:hover { background: #ffffff2b; }
+.safe:not(.many) .go { position: absolute; top: 5px; left: 5px; } .safe:not(.many) .acts .go { color: #8ea6dc; } .safe:not(.many) .missing .out { flex: 0 1 auto; padding-inline: 11px; }
+.many .look { padding: 6px; } .many .look span, .many .go { display: none; }
+
+/* Looking at a folder of the vault: where you are, and the way back */
+#visit { margin: 0 16px 8px; padding: 6px 6px 6px 12px; border-radius: 10px; display: flex; align-items: center; gap: 9px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); } #visit[hidden] { display: none; }
+#visit > .i { width: 18px; height: 18px; flex: none; color: var(--accent); } #visit > span { flex: 1; min-width: 0; display: flex; gap: 6px; white-space: nowrap; } #visit b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 640; } #visit em { flex: none; font-style: normal; color: var(--ink2); }
+#visit button { display: inline-flex; align-items: center; gap: 6px; max-width: min(45%, 280px); padding: 6px 12px; border-radius: 8px; background: var(--accent); color: var(--on-accent, #021038); font-weight: 640; } #visit button .i { width: 16px; height: 16px; flex: none; } #visit button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #visit button:hover { filter: brightness(1.1); }

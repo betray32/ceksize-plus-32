@@ -15,7 +15,7 @@ function el(tag, props = {}, ...kids) {
 }
 const PATHS = {
   hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
-  star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
+  back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
@@ -78,26 +78,63 @@ const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%'
 
 async function start(root) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
-  const token = S.token = {};
+  if (visit && visit.root !== root) visit = null;
+  const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
   $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
-  controls(); tabs(); status(0); chart = null; shown = {}; blank(); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
+  visitBar(); controls(); tabs(); status(0); chart = null; shown = {}; blank(); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
   $('#busy').className = 'wait'; busy(t('scanning'), root); message(t('scanning'), true);
   try {
     const recent = await host.call('scanned', root); if (!recent) throw new Error(t('notFolder')); cfg.recent = recent;
     if (token !== S.token) return;
-    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit: await host.call('vault-omit') });
+    const omit = await host.call('vault-omit'); if (token !== S.token) return;
+    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
     busy(null); notice(); controls(); status(); await refresh(true);
   } catch (e) {
     if (token !== S.token) return;
-    S.scanning = false; busy(null); await goHome(); toast(t('scanError', e.message));
+    S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', e.message));
   }
 }
+// Going to look at a folder of the vault: what was on screen waits, and one click brings it back as it was.
+let visit = null;
+async function visitKept(d) {
+  if (S.deleting) return toast(t('deleteFirst'));
+  closeDialog(); if (S.rootPath === d.path) return;
+  let from = visit?.from; const fresh = !visit;
+  if (fresh && S.rootPath) {
+    const at = S.focus ? await ask('path', { ids: [S.focus] }).catch(() => []) : [];
+    from = { root: S.rootPath, whole: !S.scanning && !!S.root, path: at[0], focus: S.focus, past, ahead, open: new S.open.constructor(S.open), info: S.root, ms: S.ms, partial: S.partial, tab: S.tab, found: S.tab === 'results' ? S.resultsOf : null };
+  }
+  visit = { name: d.name, root: d.path, from: from ?? null, fresh };
+  start(d.path);
+}
+const visitStale = (out) => { if (visit?.from) visit.from.whole = false; if (visit && out === visit.root) visit.out = true; };   // something changed on the disk: scan again on the way back
+function visitBar() {
+  const bar = $('#visit'); bar.hidden = !visit; if (!visit) return bar.replaceChildren();
+  const { from, name } = visit, to = from && base(from.path ?? from.root.replace(/(.)[\\/]$/, '$1'));
+  bar.replaceChildren(icon(visit.out ? 'reveal' : 'vault'), el('span', { title: visit.root }, el('b', { textContent: name }), !visit.out && el('em', { textContent: t('visiting') })), el('button', { title: from ? from.path ?? from.root : '', onclick: leaveVisit }, icon('back'), el('span', { textContent: from ? t('backTo', to || from.root) : t('backHome') })));
+}
+async function leaveVisit() {
+  if (!visit) return; if (S.deleting) return toast(t('deleteFirst'));
+  const { from } = visit; visit = null; if (!from) return goHome();
+  const token = S.token = {};
+  if (from.whole) {
+    const recent = await host.call('scanned', from.root), root = recent && await ask('back'); if (token !== S.token) return;
+    if (root) {
+      cfg.recent = recent; S.sel.clear(); past = from.past; ahead = from.ahead; counted = 0; chart = null; shown = {}; $('#search').value = from.found ?? '';
+      Object.assign(S, { rootPath: from.root, focus: from.focus, open: from.open, tab: from.tab, rows: [], cursor: -1, scanning: false, only: -1, root, focusInfo: null, dupes: null, resultsOf: from.found, partial: from.partial, ms: from.ms, cascaded: '' });
+      busy(null); visitBar(); notice(); controls(); tabs(); status(); return refresh(true);
+    }
+  }
+  await start(from.root); if (!(from.path || from.found) || S.scanning || S.rootPath !== from.root) return;
+  const id = await ask('locate', { path: from.path ?? from.root }).catch(() => 0); if (S.rootPath !== from.root || S.focus) return;
+  if (id) focusOn(id, true); if (from.found) query(from.found);
+}
 async function goHome() {
-  S.token = null; S.scanning = false; ask('stop'); await host.call('home');
+  visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
   const list = await ask('volumes');
@@ -129,7 +166,7 @@ async function refresh(animate) {
     status();
     summary(); crumbs(trail); picked();
     await Promise.all([lists(), diagram(animate)]);
-  } catch (e) { if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
+  } catch (e) { if (mine !== turn) return; if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
 }
 // Back and forward, as in a browser, among the folders visited in this scan.
 let past = [], ahead = [];
@@ -141,6 +178,7 @@ async function travel(back) {
     if (token !== S.token) return;
     to.push(S.focus); return focusOn(id, true);
   }
+  if (back && visit) leaveVisit();
 }
 function focusOn(id, travelling) {
   if (id === S.focus) return;
@@ -432,6 +470,7 @@ async function removeItems(permanent) {
     if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
   S.deleting = true; let res;
+  visitStale();
   try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
   if (token !== S.token) return;
   const gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
@@ -525,7 +564,7 @@ async function vaultList(note, reopened) {
     try {
       const err = await host.call(name, d.path);
       if (name !== 'vault-remove') vaultNote(err || t('vaultHonest'));
-      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
+      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err) visitStale(d.path); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
     } catch { if ($('#dialog .safe')) vaultList(t('showFailed', d.name)); }
     b.disabled = false;
   };
@@ -552,8 +591,8 @@ async function vaultList(note, reopened) {
   const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : d.shown ? ' shown' : ''), title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findableShort') : around(d.path) })),
     !d.missing && eye(d),
     el('div', { class: 'acts' }, el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
-      ...(d.missing ? [] : [small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' }), small('scan', t('scanIt'), () => { closeDialog(); start(d.path); }, { class: 'icon look' })])));
-  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
+      ...(d.missing ? [] : [el('button', { class: 'look', title: t('scanIt'), 'aria-label': `${t('scanIt')}: ${d.name}`, onclick: () => visitKept(d) }, icon('scan'), el('span', { textContent: t('scanIt') })), small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' })])));
+  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length) visitStale(); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
   const again = $('#dialog .safe'), at = $('#dialog .inside')?.scrollTop ?? 0, typing = document.activeElement?.id === 'vaultfind';
   // The same button keeps the focus after drawing again.
   const flips = () => [...document.querySelectorAll('#dialog .flip')], was = document.activeElement, li = was?.closest('#dialog .tile'), nth = flips().indexOf(was), part = ['eye', 'out', 'go', 'look'].find((c) => was?.classList.contains(c));
@@ -585,7 +624,7 @@ const vaultNote = (text) => { const n = $('#vaultnote'); if (n) n.textContent = 
 async function keepItems(list) { const v = await host.call('vault'); if (!v.exists || v.broken) return openVault(list); hideItems(list); }
 async function hideItems(list) {
   const token = S.token; toast(t('hiding'));
-  const paths = await pathsOf(list), r = await host.call('vault-add', paths); cfg.recent = r.recent;
+  const paths = await pathsOf(list), r = await host.call('vault-add', paths); cfg.recent = r.recent; if (r.added.length) visitStale();
   const gone = list.filter((_, i) => r.added.includes(paths[i])), bad = list.length - gone.length;
   toast(bad ? t('keepFailed', num(bad)) : t('kept', list.length === 1 ? list[0].name : t('items', num(list.length))));
   if (token !== S.token || !gone.length) return;
@@ -703,7 +742,8 @@ host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); ho
 info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); { const v = await host.call('vault'); vaultOk = v.supported; $('#vault').hidden = !vaultOk; }
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.
   const sp = $('#splash'), end = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 520); };
-  if (!info.splash || info.folder || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }
+  if (!info.splash || info.folder || calm()) sp.remove(); else { sp.querySelector('img').src = 'assets/splash.svg'; sp.classList.add('go'); setTimeout(end, 2100);   // the drawing plays once, from the moment it loads
+    sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }
 }
 if (info.folder) lookInside(info.folder);
 await document.fonts.load(charts.font(13)).catch(() => {});

@@ -8,7 +8,7 @@ import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
 import { volumes } from './volumes.js';
 
-let store = null, running = null, dupes = null, port;
+let store = null, aside = null, running = null, dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
 const send = (event, data) => port.postMessage({ event, ...data });
@@ -18,9 +18,12 @@ const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v
 
 const methods = {
   volumes,
-  async scan({ root, threads, exclude, omit }) {
+  // `keep` is for a visit to another folder: 'put' sets the finished scan aside for back(), 'hold' leaves what is there.
+  async scan({ root, threads, exclude, omit, keep }) {
+    const whole = running ? null : store;
     running?.cancel();
     if (dupes) dupes.cancelled = true;
+    if (keep !== 'hold') aside = keep === 'put' ? whole : null;
     if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
     const job = scan(root, { threads, exclude, omit, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
     running = job; store = job.store;
@@ -29,6 +32,23 @@ const methods = {
     return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native };
   },
   stop() { running?.cancel(); },
+  forget() { aside = null; },
+  // The scan set aside is current again, with the same ids. Null if there is none.
+  back() {
+    if (!aside) return null;
+    running?.cancel(); running = null;
+    if (dupes) dupes.cancelled = true;
+    store = aside; aside = null;
+    return totals(store);
+  },
+  // The id of a path, or of its closest folder that is still there.
+  locate({ path }) {
+    const s = need(), root = s.path(0), same = s.sep === '\\' ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
+    if (!same(path.slice(0, root.length), root) || !(root.endsWith(s.sep) || path.length === root.length || path[root.length] === s.sep)) return 0;
+    let id = 0;
+    for (const part of path.slice(root.length).split(s.sep).filter(Boolean)) { const next = s.children(id).find((c) => s.isDir(c) && same(s.name(c), part)); if (next === undefined) break; id = next; }
+    return id;
+  },
   rows: ({ id, ...o }) => queries.rows(at(id), id, o),
   describe: ({ id }) => queries.describe(at(id), id),
   trail({ id }) {
