@@ -67,7 +67,7 @@ jobs:
           # There is nobody to type a password here.
           echo 'polkit.addRule(function (a, s) { if (a.id.indexOf("org.freedesktop.udisks2.") === 0) return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/50-cek.rules > /dev/null; sudo systemctl restart polkit udisks2
           desktop-file-validate /usr/share/applications/CekSizePlus.desktop || true
-          cat /usr/share/applications/CekSizePlus.desktop
+          cat /usr/share/applications/CekSizePlus.desktop; find /usr/share/icons -iname "ceksize*"
           NEED_SANDBOX=1 TRY_DISK=1 xvfb-run -a -s '-screen 0 1400x900x24' node scripts/check-linux.mjs /opt/CekSize+/CekSizePlus /usr/share shots/deb.png
       - name: Use the AppImage
         if: runner.os == 'Linux'

@@ -536,17 +536,17 @@ $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySe
 
 function dialog(cls, ...kids) { const d = $('#dialog'); if (d.contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- vault ----------
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
-let vaultOk = false, vaultTimer, vaultFind = '', vaultLater = null;
+let vaultOk = false, vaultTimer, vaultFind = '', vaultDisk = null, vaultLater = null;   // vaultDisk: the tab of one disk, or null for all of them
 const MANY = 6;
 // The padlock in the bar has a dot while something from the vault can be seen.
 function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
 async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
-function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(info.platform === 'linux' ? /^(?:\/run)?\/media\/[^/]+\/([^/]+)|^\/mnt\/([^/]+)/ : /^\/Volumes\/([^/]+)/); return v ? v[1] ?? v[2] : info.platform === 'linux' ? 'Linux' : 'Mac'; }
+function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
 const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
 function vaultForm(title, text, inputs, action, submit, ...more) {
   const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
@@ -648,14 +648,18 @@ async function vaultList(note, reopened) {
     !d.missing && eye(d),
     el('div', { class: 'acts' }, ...(asList && !d.missing ? [scanIt(d), openIt(d)] : []), el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
       ...(asList || d.missing ? [] : [scanIt(d), openIt(d)])));
-  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length) visitStale(); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
+  const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; if (r.added.length) vaultDisk = null; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length) visitStale(); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
   const again = $('#dialog .safe'), at = $('#dialog .inside')?.scrollTop ?? 0, typing = document.activeElement?.id === 'vaultfind';
   // The same button keeps the focus after drawing again.
   const flips = () => [...document.querySelectorAll('#dialog .flip')], was = document.activeElement, li = was?.closest('#dialog .tile'), nth = flips().indexOf(was), part = ['eye', 'out', 'go', 'look'].find((c) => was?.classList.contains(c));
   const refocus = () => (nth >= 0 ? flips()[nth] : li && part && [...document.querySelectorAll('#dialog .tile')].find((x) => x.title === li.title)?.querySelector('.' + part));
-  const seen = items.filter((d) => d.shown).length, many = items.length > MANY, here = items.some((d) => !d.missing); visible(seen);
+  const seen = items.filter((d) => d.shown).length; visible(seen);
   const flip = (list, cls) => { const on = list.some((d) => d.shown); return el('button', { class: cls + (on ? ' on' : ''), disabled: !list.some((d) => !d.missing), onclick: cover(list, on) }, icon(on ? 'hidden' : 'eye'), t(on ? (list === items ? 'hideAll' : 'hideThese') : list === items ? 'showAll' : 'showThese')); };
-  const disks = [...Map.groupBy(items.toSorted((a, b) => a.name.localeCompare(b.name)), (d) => diskOf(d.path))].sort((a, b) => a[0].localeCompare(b[0]));
+  const disks = [...Map.groupBy(items.toSorted((a, b) => a.name.localeCompare(b.name)), (d) => (info.platform === 'linux' ? d.disk ?? 'Linux' : diskOf(d.path)))].sort((a, b) => a[0].localeCompare(b[0]));
+  // With more than one disk there is a tab for each. What is below, and the button at the front, are about the tab.
+  const tabbed = disks.length > 1; if (!tabbed || !disks.some(([name]) => name === vaultDisk)) vaultDisk = null;
+  const now = vaultDisk === null ? items : disks.find(([name]) => name === vaultDisk)[1], groups = vaultDisk === null ? disks : [[vaultDisk, now]], many = now.length > MANY, here = now.some((d) => !d.missing);
+  const tab = (name, list) => { const on = list.filter((d) => d.shown).length; return el('button', { class: on ? 'peek' : '', title: on ? t('shownN', num(on)) : '', 'aria-pressed': String(name === vaultDisk), onclick: async () => { if (name === vaultDisk) return; vaultDisk = name; await vaultList(); const i = $('#dialog .inside'), b = $('#dialog .disktabs [aria-pressed=true]'); if (i) i.scrollTop = 0; b?.focus(); b?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }, el('b', { textContent: name ?? t('allDisks') }), ' ', el('span', { textContent: num(list.length) })); };
   const find = many && el('input', { id: 'vaultfind', type: 'search', placeholder: t('findKept'), 'aria-label': t('findKept'), value: vaultFind, spellcheck: false, oninput: (e) => { vaultFind = e.target.value; sift(); } });
   const sift = () => {
     const q = vaultFind.trim().toLowerCase(); let left = 0;
@@ -666,10 +670,11 @@ async function vaultList(note, reopened) {
   const head = (by, label, cls) => el('button', { class: cls, 'data-by': by, textContent: t(label), onclick: () => { if (vaultSort === by) vaultDown = !vaultDown; else { vaultSort = by; vaultDown = by !== 'name'; } sortKept(); } });
   const heads = asList && here && el('div', { class: 'heads' }, head('name', 'name', 'wide'), head('files', 'files', 'c-files'), head('alloc', 'alloc', ''), head('mtime', 'modified', 'c-date'), el('span', { textContent: t('state') }));
   dialog('vault inbox' + (asList ? ' aslist' : ''), el('div', { class: 'titled' }, el('h2', { textContent: t('vault') }), items.length > 0 && el('div', { class: 'views', role: 'group', 'aria-label': t('viewsLabel') }, viewAs('tiles', 'tilesView'), viewAs('list', 'listView'))),
+    tabbed && el('div', { class: 'disktabs', role: 'group', 'aria-label': t('disksLabel') }, tab(null, items), ...disks.map(([name, list]) => tab(name, list))),
     el('div', { class: 'safe' + (again && !reopened ? ' still' : '') + (many || asList ? ' many' : '') + (asList ? ' list' : '') }, el('div', { class: 'top' }),
-      items.length ? el('div', { class: 'inside' }, find, heads, ...disks.map(([name, list]) => el('section', { class: 'disk' }, disks.length > 1 && el('h3', {}, el('b', { textContent: name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
+      items.length ? el('div', { class: 'inside' }, find, heads, ...groups.map(([name, list]) => el('section', { class: 'disk' }, groups.length > 1 && el('h3', {}, el('b', { textContent: name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
         : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
-      el('div', { class: 'front' }, el('span', {}, t('foldersN', num(items.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(items, 'flip main'))),
+      el('div', { class: 'front' }, el('span', {}, t('foldersN', num(now.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(now, 'flip main'))),
     el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : t('vaultHonest')) }),
     el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
   if (find) sift(); if (asList) { countKept(items); fillKept(); if (counting) sortKept(); } $('#dialog .inside').scrollTop = at;

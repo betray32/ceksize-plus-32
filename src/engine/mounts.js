@@ -26,3 +26,11 @@ export function elsewhere(mounts) {
   const root = mounts.findLast((m) => m.path === '/')?.source;
   return mounts.filter((m) => m.path !== '/' && m.source !== root).map((m) => m.path);
 }
+
+// What to call the disk where a folder is: the name of a USB drive, or where another disk is mounted. One that is
+// not connected now is still told by its usual place. Null for the disk of the system.
+export function diskName(p, mounts) {
+  const inside = (d) => p === d || p.startsWith(d + '/'), usual = p.match(/^(?:\/run)?\/media\/[^/]+\/([^/]+)|^\/mnt\/([^/]+)/);
+  const at = disks(mounts).filter((d) => d !== '/' && inside(d)).sort((a, b) => b.length - a.length)[0];
+  return at && !/^(\/run)?\/media\/|^\/mnt\//.test(at) ? at : usual ? usual[1] ?? usual[2] : null;
+}

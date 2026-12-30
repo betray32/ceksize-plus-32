@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { parseMounts, disks, elsewhere } from '../src/engine/mounts.js';
+import { parseMounts, disks, elsewhere, diskName } from '../src/engine/mounts.js';
 import { parseBlocks, reason } from '../src/main/mounting.js';
 import { filesScript, serviceMenu, isKde } from '../src/main/files-script.js';
 import { protectedReason } from '../src/main/protect.js';
@@ -64,7 +64,11 @@ test('disks that can be mounted, and the ones that can be unmounted', () => {
   assert.deepEqual(['GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized: x', 'Error.DeviceBusy: target is busy', 'ENOENT undefined', '1 x'].map(reason), ['denied', 'busy', 'missing', 'failed']);
 });
 test('the Dolphin menu, and when it is used', () => {
-  const text = serviceMenu(['/opt/CekSize+/CekSizePlus'], 'Scan'); assert.match(text, /^Exec="\/opt\/CekSize\+\/CekSizePlus" %f$/m); assert.match(text, /^MimeType=inode\/directory;$/m);
+  const text = serviceMenu(['/opt/CekSize+/CekSizePlus'], 'Scan', '/x.png'); assert.match(text, /^Exec="\/opt\/CekSize\+\/CekSizePlus" %f$/m); assert.match(text, /^MimeType=inode\/directory;$/m);
   assert.ok(serviceMenu(['/a b/50% $x"y', '/z'], 'Scan').includes('Exec="/a b/50%% \\\\$x\\\\"y" "/z" %f'));
   assert.deepEqual(['KDE', 'plasma:KDE', 'ubuntu:GNOME', '', undefined].map((d) => isKde(d ?? '')), [true, true, false, false, false]);
+});
+test('the vault tells disks apart by where they are mounted', () => {
+  const mounts = parseMounts('/dev/a / ext4 rw 0 0\n/dev/b /home ext4 rw 0 0\n/dev/c /home/ana/datos ext4 rw 0 0\n/dev/d /media/ana/USB exfat rw 0 0\n/dev/a /home2 btrfs rw 0 0');
+  assert.deepEqual(['/opt/x', '/home/ana/x', '/home/ana/datos/x', '/home/ana/datos2', '/media/ana/USB/x', '/run/media/ana/Lejos/x', '/mnt/nas/x', '/home2/x'].map((p) => diskName(p, mounts)), [null, '/home', '/home/ana/datos', '/home', 'USB', 'Lejos', 'nas', null]);
 });

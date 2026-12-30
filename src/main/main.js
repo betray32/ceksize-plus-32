@@ -11,6 +11,7 @@ import * as hider from './hide.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import * as mounting from './mounting.js';
+import { readMounts, diskName } from '../engine/mounts.js';
 
 const here = import.meta.dirname;
 const UI = path.join(here, '..', 'ui');
@@ -195,7 +196,7 @@ on('vault-create', async (password, w) => { if (vault.exists) throw new Error('e
 on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) w.vaultUntil = Date.now() + OPEN_FOR; return r; });
 on('vault-lock', (_, w) => { w.vaultUntil = 0; });
 on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(password); });
-on('vault-list', (_, w) => { needOpen(w); return vault.list(); });
+on('vault-list', (_, w) => { needOpen(w); if (process.platform !== 'linux') return vault.list(); const mounts = readMounts(); return vault.list().map((d) => ({ ...d, disk: diskName(d.path, mounts) })); });
 on('vault-add', (paths) => keep(paths.map(guard)));
 on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + OPEN_FOR; return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
 on('vault-show', (paths, w) => { needOpen(w); return vault.uncover(paths); });
