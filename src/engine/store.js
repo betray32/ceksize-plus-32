@@ -34,7 +34,7 @@ export class Store {
     this.extIds = new Map([['', 0]]);
     this.extCat = [OTHER];
     this.denied = 0;
-    this.extra = new Map();             // directory: ids of the folders made in it after the scan, which are not next to the others
+    this.extra = new Map(); this.gone = new Map();             // directory: ids of the folders made in it after the scan, which are not next to the others
     this.decoder = new TextDecoder();
     this.parent[0] = -1;
     this.flags[0] = F_DIR | F_SEEN;
@@ -143,6 +143,9 @@ export class Store {
   isDir(i) { return (this.flags[i] & F_DIR) !== 0; }
   live(i) { return i >= 0 && i < this.n && (this.flags[i] & (F_SEEN | F_GONE)) === F_SEEN; }
 
+  // How many of them there are. What was removed keeps its place, so it is taken off here.
+  kids(i) { return this.count[i] + (this.extra.get(i)?.length ?? 0) - (this.gone.get(i) ?? 0); }
+
   children(i) {
     const out = [];
     for (let c = this.first[i], e = c + this.count[i]; c < e; c++) if (this.live(c)) out.push(c);
@@ -184,7 +187,7 @@ export class Store {
       this.files[p] -= files; this.dirs[p] -= dirs;
     }
     if (dir) this.walk(i, (c) => { this.flags[c] |= F_GONE; });
-    this.flags[i] |= F_GONE;
+    this.flags[i] |= F_GONE; this.gone.set(this.parent[i], (this.gone.get(this.parent[i]) ?? 0) + 1);
     return true;
   }
 }

@@ -98,7 +98,7 @@ The folder with a plus, above the list, makes a folder where you are. Right-clic
 
 ## The secret vault
 
-Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the list, where you can open, scan or take out each folder. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
+Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the vault, where you can open, scan or take out each folder. See them as tiles, or as a list with the files, size, last change and state of each one, sorted as you like. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
 
 **It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
 

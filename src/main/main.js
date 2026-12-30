@@ -14,7 +14,7 @@ const here = import.meta.dirname;
 const UI = path.join(here, '..', 'ui');
 const SHARED = path.join(here, '..', 'shared');
 const FONTS = path.join(here, '..', '..', 'node_modules', '@fontsource-variable', 'mona-sans', 'files');
-const folderFromArgs = (argv) => parseArgs(argv, app.getAppPath());
+const folderFromArgs = (argv, cwd) => parseArgs(argv, app.getAppPath(), cwd);
 const windows = new Map(); // webContents.id -> { win, engine, root, folder }
 
 if (process.env.CEKSIZE_PROFILE) app.setPath('userData', process.env.CEKSIZE_PROFILE);
@@ -23,11 +23,17 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standar
 // ---------- settings ----------
 const DEFAULTS = {
   lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', defaultView: 'tree', colorBy: 'kind',
-  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, recent: [],
+  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, vaultView: 'tiles', recent: [],
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
-const loadSettings = () => { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* first run */ } settings.theme = look(); };
+const loadSettings = () => {
+  try {
+    const read = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));   // a value of another type keeps its default
+    for (const [k, v] of Object.entries(DEFAULTS)) if (typeof read[k] === typeof v && Array.isArray(read[k]) === Array.isArray(v) && read[k] !== null) settings[k] = Array.isArray(v) ? read[k].filter((x) => typeof x === 'string') : read[k];
+  } catch { /* first run */ }
+  settings.theme = look();
+};
 function saveSettings(patch) {
   for (const k of Object.keys(DEFAULTS)) if (k in patch) settings[k] = patch[k];
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
@@ -67,6 +73,7 @@ function createWindow(folder = null) {
     engine.on('exit', (code) => { if (state.engine === engine && !win.isDestroyed()) wc.send('engine-exit', code); });
   });
   win.once('ready-to-show', () => win.show());
+  for (const e of ['query-session-end', 'session-end']) win.on(e, coverAll);   // Windows is closing: the app gets no other notice
   win.on('closed', () => { state.engine?.kill(); windows.delete(key); });
   win.loadURL('ceksize://app/index.html');
   return win;
@@ -78,7 +85,7 @@ function openFolder(folder) {
 
 // ---------- files served to the page ----------
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.opus': 'audio/ogg' };
-const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r)); };
 const scanned = (p) => path.isAbsolute(p) && [...windows.values()].some((w) => w.root && inside(w.root, path.resolve(p)));
 
 async function serve(request) {
@@ -127,6 +134,7 @@ on('scanned', (root, w) => {
   if (!vault.items.some((i) => within(i.path, w.root))) saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
   return settings.recent;
 });
+on('is-folder', (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
 on('home', (_, w) => { w.root = w.folder = null; w.win.setTitle('CekSize+'); });
 on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['openDirectory'] })).filePaths[0] ?? null);
 on('new-window', () => { createWindow(); });
@@ -160,6 +168,7 @@ on('delete', async ({ paths, permanent }, w) => {
 // Open only for the window that gave the password, and only for a few minutes without use.
 let vault;
 const OPEN_FOR = 5 * 60_000;
+const coverAll = () => { try { if (vault?.shown) vault.cover(); } catch (e) { console.error('could not hide the vault again:', e.message); } };
 const needOpen = (w) => { if (!(w.vaultUntil > Date.now())) throw new Error('locked'); w.vaultUntil = Date.now() + OPEN_FOR; };
 async function keep(paths) {
   const added = [];
@@ -215,8 +224,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   let early = null;
   app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) openFolder(p); else early = p; });
-  app.on('second-instance', (_, argv) => openFolder(folderFromArgs(argv)));
-  const coverAll = () => { try { if (vault?.shown) vault.cover(); } catch (e) { console.error('could not hide the vault again:', e.message); } };
+  app.on('second-instance', (_, argv, cwd) => openFolder(folderFromArgs(argv, cwd)));
   app.on('will-quit', coverAll);
   app.on('window-all-closed', () => { coverAll(); if (process.platform !== 'darwin') app.quit(); });
   app.on('activate', () => { if (!windows.size) createWindow(); });

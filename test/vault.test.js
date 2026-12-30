@@ -92,3 +92,21 @@ test('hiding everything leaves alone a folder on its way out', async (t) => {
   const out = v.remove(p); v.cover([p]); v.cover(); await assert.rejects(v.remove(p), /leaving/); await out;
   assert.deepEqual([hidden.size, v.items.length], [0, 0]);
 });
+test('when the list cannot be saved, nothing is hidden, shown or changed', async (t) => {
+  const d = temp(t), a = path.join(d, 'a'), h = fake(), v = new Vault({ file: path.join(d, 'c', 'vault.json'), hider: h }); fs.mkdirSync(a); await v.setPassword('abcd');
+  const save = v.save, full = () => { throw new Error('ENOSPC'); };
+  v.save = full; await assert.rejects(v.add(a), /ENOSPC/); assert.equal(v.has(a), false); assert.deepEqual(h.log, []);
+  await assert.rejects(v.setPassword('efgh'), /ENOSPC/); assert.equal((await v.unlock('abcd')).ok, true);
+  v.save = save; await v.add(a); v.save = full; assert.throws(() => v.uncover([a]), /ENOSPC/); assert.equal(v.shown, 0);
+});
+test('a folder cannot be taken out while it is being hidden', async (t) => {
+  const d = temp(t), a = path.join(d, 'a'); fs.mkdirSync(a); let end; const h = { hide: () => new Promise((r) => { end = r; }), show: async () => {} };
+  const v = new Vault({ file: path.join(d, 'vault.json'), hider: h }); await v.setPassword('abcd');
+  const adding = v.add(a); await assert.rejects(v.remove(a), /leaving/); end({ before: 0, rule: 'rule' }); await adding; assert.equal(v.has(a), true); assert.equal(await v.remove(a), true);
+});
+test('an accent written in two ways is the same password', async (t) => {
+  const v = new Vault({ file: path.join(temp(t), 'vault.json'), hider: fake() }); await v.setPassword('ñandú'.normalize('NFD')); assert.equal((await v.unlock('ñandú'.normalize('NFC'))).ok, true);
+});
+test('a folder that was hidden before stays hidden when taken out', { skip: !hider.supported }, async (t) => {
+  const p = path.join(temp(t), 'x'); fs.mkdirSync(p); hider.cover(p); const state = await hider.hide(p); assert.ok(state.before); await hider.show(p, state); assert.ok((await hider.hide(p)).before); hider.uncover(p);
+});

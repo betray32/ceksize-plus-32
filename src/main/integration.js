@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { quickAction, LABELS } from './quick-action.js';
 import { filesScript } from './files-script.js';
+import { mentions } from './args.js';
 
 const run = promisify(execFile);
 const KEYS = ['Directory', 'Directory\\Background', 'Drive'].map((k) => `HKCU\\Software\\Classes\\${k}\\shell\\CekSizePlus`);
@@ -20,7 +21,7 @@ const script = () => filesScript(app.isPackaged ? [process.env.APPIMAGE || proce
 
 export async function status() {
   if (process.platform === 'win32') {
-    try { const { stdout } = await run('reg.exe', ['query', KEYS[0] + '\\command', '/ve']); return { supported: true, enabled: stdout.toLowerCase().includes(process.execPath.toLowerCase()) }; } catch { return { supported: true, enabled: false }; }
+    try { const { stdout } = await run('reg.exe', ['query', KEYS[0] + '\\command', '/ve']); return { supported: true, enabled: mentions(stdout, process.execPath) }; } catch { return { supported: true, enabled: false }; }
   }
   if (process.platform === 'darwin') return { supported: true, enabled: fs.existsSync(service()) };
   if (process.platform === 'linux') return { supported: true, enabled: scriptFiles().some((f) => { try { return fs.readFileSync(f, 'utf8') === script(); } catch { return false; } }) };

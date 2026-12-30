@@ -8,7 +8,7 @@ import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
 import { volumes } from './volumes.js';
 
-let store = null, aside = null, running = null, made = [], dupes = null, port;
+let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
 const send = (event, data) => port.postMessage({ event, ...data });
@@ -42,6 +42,15 @@ const methods = {
     if (running === job) { running = null; store = r.store; for (const p of made) if (fs.existsSync(p)) addMade(store, p); made = []; }
     return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native };
   },
+  // What a folder holds, without touching the scan on screen. One at a time; null if it was told to stop.
+  async measure({ path, exclude }) {
+    sizing?.cancel();
+    if (!fs.statSync(path).isDirectory()) throw new Error('not a folder');
+    const job = sizing = scan(path, { threads: 4, exclude }), r = await job.done;
+    if (sizing === job) sizing = null;
+    return r.cancelled ? null : totals(r.store);
+  },
+  stopMeasure() { sizing?.cancel(); sizing = null; },
   stop() { running?.cancel(); },
   forget() { aside = null; },
   // The scan set aside is current again, with the same ids. Null if there is none.

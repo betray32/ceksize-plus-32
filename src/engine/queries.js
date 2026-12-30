@@ -9,7 +9,7 @@ export function describe(store, i) {
   return {
     id: i, name: store.name(i), dir: store.isDir(i), link: !!(store.flags[i] & F_LINK), denied: !!(store.flags[i] & F_DENIED),
     size: store.size[i], alloc: store.alloc[i], files: store.files[i], dirs: store.dirs[i], mtime: store.newest[i],
-    cat: store.cat[i], kids: store.count[i] + (store.extra.get(i)?.length ?? 0),
+    cat: store.cat[i], kids: store.kids(i),
   };
 }
 

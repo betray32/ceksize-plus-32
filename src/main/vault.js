@@ -43,15 +43,15 @@ export class Vault {
   async setPassword(password) {
     if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw new Error('short');
     const code = Array.from({ length: 16 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
-    this.keys = { password: await digest(password), code: await digest(code) };
-    this.save();
+    const keys = { password: await digest(password.normalize()), code: await digest(code) }, before = this.keys;
+    this.keys = keys; try { this.save(); } catch (e) { this.keys = before; throw e; }
     return code.match(/.{4}/g).join('-');
   }
   async unlock(secret) {
     if (!this.keys || typeof secret !== 'string') return { ok: false };
     const left = this.until - this.now();
     if (left > 0) return { ok: false, wait: Math.ceil(left / 1000) };
-    const known = await matches(secret, this.keys.password), recovery = !known && await matches(asCode(secret), this.keys.code);
+    const plain = secret.normalize(), known = await matches(plain, this.keys.password) || (plain !== secret && await matches(secret, this.keys.password)), recovery = !known && await matches(asCode(secret), this.keys.code);
     if (known || recovery) { this.fails = 0; return { ok: true, recovery }; }
     if (++this.fails >= TRIES) { this.fails = 0; this.until = this.now() + PAUSE; return { ok: false, wait: PAUSE / 1000 }; }
     return { ok: false };
@@ -63,16 +63,20 @@ export class Vault {
     if (!this.keys) throw new Error('no vault');
     if (this.has(p)) { this.cover([p]); return; }
     const item = { path: p, state: null };
-    this.items.push(item); this.save();             // written down first: a hidden folder is never forgotten
-    try { item.state = await this.hider.hide(p); } catch (e) { this.items = this.items.filter((i) => i !== item); this.save(); throw e; }
+    this.items.push(item); this.leaving.add(item);  // it cannot be taken out until it is all the way in
+    try {
+      this.save();                                  // written down first: a hidden folder is never forgotten
+      item.state = await this.hider.hide(p);
+    } catch (e) { this.items = this.items.filter((i) => i !== item); try { this.save(); } catch { /* the first error says it */ } throw e; } finally { this.leaving.delete(item); }
     this.save();
   }
   get shown() { return this.items.filter((i) => i.shown).length; }
   // Lets folders be seen for a while. They stay in the vault, and cover() hides them again. Both return how many failed.
   uncover(paths) {
     const list = this.items.filter((i) => !this.leaving.has(i) && paths.some((p) => same(p, i.path)) && !gone(i.path)); if (!list.length) return 0;
-    for (const i of list) i.shown = true;
-    this.save(); let failed = 0;                    // written down first: whatever happens next, they get hidden again
+    const was = new Set(list.filter((i) => i.shown)); for (const i of list) i.shown = true;
+    try { this.save(); } catch (e) { for (const i of list) i.shown = was.has(i); throw e; }
+    let failed = 0;                                 // written down first: whatever happens next, they get hidden again
     for (const i of list) try { this.hider.uncover(i.path); } catch { failed++; i.shown = false; }
     if (failed) this.save(); return failed;
   }

@@ -10,6 +10,7 @@ import { literal } from './protect.js';
 const run = promisify(execFile), require = createRequire(import.meta.url);
 export const supported = ['win32', 'darwin'].includes(process.platform);
 
+const UF_HIDDEN = 0x8000;   // macOS
 const HIDDEN = 2, SYSTEM = 4, SETTABLE = 0x31a7, NORMAL = 0x80, NONE = 0xffffffff;
 let api;
 function win() {
@@ -54,12 +55,12 @@ async function search(p, out) {
 }
 
 export async function hide(p) {
-  if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', 'hidden', p]); return { findable: true }; }
+  if (process.platform === 'darwin') { const { stdout } = await run('/usr/bin/stat', ['-f', '%f', p]), before = +stdout & UF_HIDDEN; await run('/usr/bin/chflags', ['-h', 'hidden', p]); return { before, findable: true }; }
   const before = mark(p, HIDDEN | SYSTEM), rule = await search(p, true);
   return { before, rule, findable: rule === 'failed' };
 }
 export async function show(p, state) {
-  if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', 'nohidden', p]); return; }
+  if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', state?.before ? 'hidden' : 'nohidden', p]); return; }
   mark(p, state?.before ?? 0);
   if (state?.rule === 'rule') await search(p, false);
 }

@@ -173,3 +173,18 @@ test('a folder made during a scan is there when it ends, once', async (t) => {
   assert.equal((await handle({ id: 2, method: 'made', args: { path: path.join(dir, 'new') } })).result.id, null);
   await job; assert.equal((await handle({ id: 3, method: 'rows', args: { id: 0 } })).result.total, 1);
 });
+test('what was removed is no longer counted among the contents of its folder', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-kids-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(d, 'big'), Buffer.alloc(4e5)); for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(d, 's' + i), Buffer.alloc(200));
+  const { store } = await scan(d).done, few = () => { const m = treemap(store, 0, { width: 300, height: 200, metric: 'size' }); for (let i = 0; i < m.boxes.length; i += m.stride) if (m.boxes[i + 4] < 0) return m.boxes[i + 6]; };
+  assert.equal(few(), 40); for (const c of store.children(0).filter((c) => store.name(c) !== 'big').slice(0, 20)) store.remove(c);
+  assert.equal(few(), 20); assert.equal(store.kids(0), 21);
+});
+test('a folder is measured without touching the scan on screen', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-size-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(d, 'a')); fs.mkdirSync(path.join(d, 'b')); for (const n of ['1', '2', '3']) fs.writeFileSync(path.join(d, 'b', n), 'x');
+  const call = async (method, args) => { const r = await handle({ id: 1, method, args }); if (r.error) throw new Error(r.error); return r.result; };
+  await call('scan', { root: path.join(d, 'a') }); assert.equal((await call('measure', { path: path.join(d, 'b') })).files, 3);
+  assert.equal((await call('describe', { id: 0 })).files, 0); await assert.rejects(call('measure', { path: path.join(d, 'no') }));
+  const one = call('measure', { path: d }); await call('stopMeasure'); assert.equal(await one, null);
+});

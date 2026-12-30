@@ -57,7 +57,7 @@ export function treemap(store, dir, { width, height, metric = 'alloc', depth = 6
     if (rest > min) { values.push(rest); kids.push(-1 - d); }
     squarify(values, x, y, w, h, (i, bx, by, bw, bh) => {
       const id = kids[i];
-      out.push(bx, by, bw, bh, id, level, id < 0 ? store.count[d] - kids.length + 1 : 0);
+      out.push(bx, by, bw, bh, id, level, id < 0 ? store.kids(d) - kids.length + 1 : 0);
       if (id < 0) return;
       if (bw > 34 && bh > 13) names[id] = store.name(id);
       if (!store.isDir(id) || level >= depth || bw < 14 || bh < 14) return;
