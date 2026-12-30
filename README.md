@@ -114,7 +114,17 @@ chflags nohidden /path/to/folder        # macOS
 
 On Ubuntu, delete the folder's name from the file called `.hidden` next to it.
 
-On macOS, Spotlight can still find the files inside. On Ubuntu the vault lists the folder's name in that `.hidden` file, so nothing is renamed, but Ctrl+H in Files shows it, and so do the terminal and programs that ignore the file.
+On macOS the vault has two ways of hiding, and you can change between them at any time, also for the folders already in it:
+
+| | Finder only | Finder and Spotlight |
+|---|---|---|
+| Spotlight | Still finds the files inside | Does not find them |
+| Name on the disk | Stays the same | Ends in `.noindex` until you take the folder out or change back |
+| Other apps that use the folder | Still find it | Lose it, so do not use it for a folder where JDownloader or qBittorrent is downloading |
+
+A folder that macOS does not let rename, such as Documents, is hidden from Finder only.
+
+On Ubuntu the vault lists the folder's name in that `.hidden` file, so nothing is renamed, but Ctrl+H in Files shows it, and so do the terminal and programs that ignore the file.
 
 ## Good to know
 

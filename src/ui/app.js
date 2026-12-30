@@ -15,7 +15,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
-  hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
+  check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
@@ -113,14 +113,14 @@ function reason(e) {
 let visit = null;
 async function visitKept(d) {
   if (S.deleting) return toast(t('deleteFirst'));
-  closeDialog(); if (S.rootPath === d.path) return;
+  closeDialog(); if (S.rootPath === d.at) return;
   let from = visit?.from; const fresh = !visit;
   if (fresh && S.rootPath) {
     const at = S.focus ? await ask('path', { ids: [S.focus] }).catch(() => []) : [];
     from = { root: S.rootPath, whole: !S.scanning && !!S.root, path: at[0], focus: S.focus, past, ahead, open: new S.open.constructor(S.open), info: S.root, ms: S.ms, partial: S.partial, tab: S.tab, found: S.tab === 'results' ? S.resultsOf : null };
   }
-  visit = { name: d.name, root: d.path, from: from ?? null, fresh };
-  start(d.path);
+  visit = { name: d.name, root: d.at, from: from ?? null, fresh };
+  start(d.at);
 }
 const visitStale = (out) => { if (visit?.from) visit.from.whole = false; if (visit && out === visit.root) visit.out = true; };   // something changed on the disk: scan again on the way back
 function visitBar() {
@@ -654,11 +654,11 @@ const changePassword = (why, then = vaultList) => askPassword(t('newPassword'), 
 const held = new Map(); let toCount = [], counting = false, countRun = 0, vaultSort = 'name', vaultDown = false;
 function forgetSizes() { countRun++; held.clear(); toCount = []; if (counting) ask('stopMeasure'); counting = false; }
 async function countKept(items) {
-  toCount = items.filter((d) => !d.missing && !held.has(d.path)).map((d) => d.path); if (counting) return;
+  toCount = items.filter((d) => !d.missing && !held.has(d.path)); if (counting) return;
   counting = true; const run = countRun;
   while (toCount.length) {
-    const path = toCount.shift(); if (held.has(path)) continue;
-    const r = await ask('measure', { path, exclude: cfg.exclude }).catch(() => null); if (run !== countRun) return;
+    const { path, at } = toCount.shift(); if (held.has(path)) continue;
+    const r = await ask('measure', { path: at, exclude: cfg.exclude }).catch(() => null); if (run !== countRun) return;
     held.set(path, r ?? { failed: true }); fillKept();
   }
   counting = false; fillKept();
@@ -684,19 +684,58 @@ function sortKept() {
   }
   for (const b of document.querySelectorAll('#dialog .heads [data-by]')) { const on = b.dataset.by === vaultSort; b.classList.toggle('on', on); b.classList.toggle('down', on && vaultDown); b.setAttribute('aria-pressed', String(on)); }
 }
+// On a Mac there are two ways of hiding. Each button says what it does, step by step, while the pointer or the keyboard is on it.
+// [hides from Spotlight, name, drawing on the button, good, bad]. The words are in i18n.js: finderGood1, deepBad2...
+const MODES = [[false, 'finder', 'reveal', 3, 1], [true, 'deep', 'scan', 2, 2]];
+const lines = (mode, kind, n) => Array.from({ length: n }, (_, k) => t(mode + kind + (k + 1)));
+function lesson(b, deep, mode, good, bad) {
+  $('#lesson')?.remove(); if (!b) return;
+  const list = (kind, n) => el('div', { class: kind.toLowerCase() }, el('h4', { textContent: t('mode' + kind) }), el('ul', {}, ...lines(mode, kind, n).map((x) => el('li', {}, icon(kind === 'Good' ? 'check' : 'warn'), el('span', { textContent: x })))));
+  const place = (name, art, out) => el('span', { class: 'seen' + (out ? ' out' : '') }, icon(art), el('b', { textContent: name }), el('small', { textContent: t(out ? 'modeGone' : 'modeSeen') }));
+  const box = el('div', { id: 'lesson', class: mode, role: 'tooltip', popover: 'manual' }, el('div', { class: 'scene' }, kept(), el('span', { class: 'called' }, el('b', { textContent: t('modeSample') }), deep && el('i', { textContent: '.noindex' })), el('span', { class: 'places' }, place('Finder', 'reveal', true), place('Spotlight', 'scan', deep))),
+    el('div', { class: 'sides' }, list('Good', good), list('Bad', bad)), el('div', { class: 'case' }, icon('save'), el('div', {}, el('b', { textContent: t('modeCase') }), el('p', { textContent: t(mode + 'Case') }))), el('p', { class: 'for', textContent: t(mode + 'For') }));
+  $('#dialog').append(box); box.showPopover();   // above the open dialog
+  const r = b.getBoundingClientRect(), w = box.offsetWidth; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; box.style.top = Math.max(8, Math.min(innerHeight - box.offsetHeight - 8, r.bottom + 10)) + 'px';
+}
+let modeTold = () => {}; host.on('mode-progress', (m) => modeTold(m));
+function modePicker(deep, items) {
+  const go = async (to) => {
+    const safe = $('#dialog .safe'); if (!safe) return; lesson();
+    const say = el('span', { textContent: t('modeChanging') }), cover = el('div', { class: 'changing', role: 'status' }, loader(120), say), since = performance.now();
+    for (const b of $('#dialog').querySelectorAll('button, input')) b.disabled = true; safe.append(cover); modeTold = (m) => { say.textContent = t('modeProgress', num(m.done + 1), num(m.total)); };
+    let failed = null; try { failed = await host.call('vault-mode', to); } catch { /* told below */ } finally { modeTold = () => {}; }
+    if (items.length) await new Promise((r) => setTimeout(r, Math.max(0, (calm() ? 0 : 900) - (performance.now() - since))));   // long enough to be seen
+    const now = await host.call('vault-list').catch(() => null);
+    if (now) follow(items.map((d) => [d.at, now.find((x) => x.path === d.path)?.at ?? d.at]));
+    if (cover.isConnected) { await vaultList(failed === null ? t('modeFailed') : failed ? t('modeSome', num(failed)) : t(to ? 'modeDeepDone' : 'modeFinderDone')); $('#dialog .modes [aria-checked=true]')?.focus(); lesson(); }
+  };
+  const ask = (to, b) => {
+    if (to === deep) return; if (!to || !items.some((d) => !d.missing)) return go(to); lesson();
+    vaultAsks({ art: chest(false), title: t('modeAsk'), text: [el('p', { textContent: t('modeAskText') }), el('p', { textContent: t('modeAskCase') }), el('p', { class: 'where', textContent: items[0].name + ' → ' + items[0].name + '.noindex' })], no: t('cancel'), yes: t('modeAskYes'), back: b, act: () => go(to) });
+  };
+  const buttons = MODES.map(([to, mode, art, good, bad]) => el('button', { role: 'radio', 'aria-checked': String(to === deep), tabIndex: to === deep ? 0 : -1, 'aria-description': [...lines(mode, 'Good', good), ...lines(mode, 'Bad', bad), t(mode + 'Case')].join(' '), onclick: (e) => ask(to, e.currentTarget), onmouseenter: (e) => lesson(e.currentTarget, to, mode, good, bad), onmouseleave: () => lesson(), onfocus: (e) => { if (e.currentTarget.matches(':focus-visible')) lesson(e.currentTarget, to, mode, good, bad); }, onblur: () => lesson() }, icon(art), el('span', { textContent: t(mode + 'Mode') })));
+  return el('div', { class: 'modes' }, el('span', { textContent: t('modeLabel') }), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('modeLabel'), onkeydown: (e) => { if (!/^Arrow/.test(e.key)) return; e.preventDefault(); buttons.find((b) => b !== document.activeElement)?.focus(); } }, ...buttons));
+}
+// Folders of the vault got another name on the disk: what is on screen, or waiting behind it, goes with them.
+function follow(moves) {
+  const to = (p) => { const m = p && moves.find(([a, b]) => a !== b && (p === a || p.startsWith(a + '/'))); return m ? m[1] + p.slice(m[0].length) : p; };
+  if (moves.every(([a, b]) => a === b)) return; visitStale();
+  if (visit) { visit.root = to(visit.root); if (visit.from) Object.assign(visit.from, { root: to(visit.from.root), path: to(visit.from.path) }); }
+  const root = to(S.rootPath); if (root && root !== S.rootPath) start(root);
+}
 // Where a folder is, short: its disk and the folder that holds it.
 function around(p) { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep).slice(0, -1); return parts.length > 3 ? [parts[0], '…', parts.at(-1)].join(sep) : parts.join(sep) || sep; }
 async function vaultList(note, reopened) {
   if ($('#dialog .ask')) { vaultLater = [note]; return; }   // a question is up: draw once it is answered
-  let items; try { items = await host.call('vault-list'); } catch { return openVault(); }
+  let items, how; try { [items, how] = await Promise.all([host.call('vault-list'), host.call('vault')]); } catch { return openVault(); }
   clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
   const act = (name, d, text) => async (e) => {
     const b = e.currentTarget, tile = b.closest('.tile'); b.disabled = true; vaultNote(text);
     try {
       const err = await host.call(name, d.path);
       if (name !== 'vault-remove') vaultNote(err ? t('openFailed', d.name) : t('vaultHonest'));
-      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err) visitStale(d.path); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
-    } catch { if ($('#dialog .safe')) vaultList(t('showFailed', d.name)); }
+      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err) { visitStale(d.at); follow([[d.at, d.to]]); } if (err && S.rootPath && !S.scanning) start(S.rootPath); }
+    } catch (x) { if ($('#dialog .safe')) vaultList(t(/taken/.test(x.message) ? 'nameTaken' : 'showFailed', d.name)); }
     b.disabled = false;
   };
   // The app would lose track of a folder that is still hidden somewhere, so this takes a second click.
@@ -713,10 +752,10 @@ async function vaultList(note, reopened) {
     try { const failed = await host.call(hide ? 'vault-hide' : 'vault-show', paths); if ($('#dialog .safe')) vaultList(failed ? t('keepFailed', num(failed)) : all ? t('allHidden') : undefined, all); } catch { openVault(); }
   };
   const eye = (d) => small(d.shown ? 'eye' : 'hidden', t(d.shown ? 'hideOne' : 'showOne'), cover([d], d.shown), { class: 'icon eye' });
-  const tileMenu = (d) => (e) => { e.preventDefault(); const li = e.currentTarget; openMenu(e, [...(d.missing ? [] : [['open', openIn(), press(li, '.go')], ['scan', t('scanIt'), press(li, '.look')], [d.shown ? 'hidden' : 'eye', t(d.shown ? 'hideOne' : 'showOne'), press(li, '.eye')]]), ['copy', t('copyPath'), () => host.call('copy', d.path)], ...(d.missing ? [] : [null, ['out', t('takeOut'), press(li, '.out')]])]); };
+  const tileMenu = (d) => (e) => { e.preventDefault(); const li = e.currentTarget; openMenu(e, [...(d.missing ? [] : [['open', openIn(), press(li, '.go')], ['scan', t('scanIt'), press(li, '.look')], [d.shown ? 'hidden' : 'eye', t(d.shown ? 'hideOne' : 'showOne'), press(li, '.eye')]]), ['copy', t('copyPath'), () => host.call('copy', d.at)], ...(d.missing ? [] : [null, ['out', t('takeOut'), press(li, '.out')]])]); };
   const asList = cfg.vaultView === 'list';
   const scanIt = (d) => el('button', { class: 'look', title: t('scanIt'), 'aria-label': `${t('scanIt')}: ${d.name}`, onclick: () => visitKept(d) }, icon('scan'), el('span', { textContent: t('scanIt') })), openIt = (d) => small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' });
-  const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : (d.shown ? ' shown' : '') + (asList ? ' counting' : '')), 'data-path': d.path, title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable && !asList ? t('findableShort') : asList ? '' : around(d.path) }, asList && !d.missing && el('bdi', { textContent: d.path.slice(0, -d.name.length - 1) }))),
+  const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : (d.shown ? ' shown' : '') + (asList ? ' counting' : '')), 'data-path': d.path, title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : d.at !== d.to ? '\n' + t('nameNow', base(d.at)) : how.deep && d.findable && !d.missing ? '\n' + t('findableMac') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : (info.platform === 'win32' || how.deep) && d.findable && !asList ? t(how.deep ? 'findableMacShort' : 'findableShort') : asList ? '' : around(d.path) }, asList && !d.missing && el('bdi', { textContent: d.path.slice(0, -d.name.length - 1) }))),
     ...(asList && !d.missing ? [el('span', { class: 'cell c-files', textContent: '…' }), el('span', { class: 'cell', textContent: '…' }), el('span', { class: 'cell c-date', textContent: '…' }), el('span', { class: 'state', textContent: t(d.shown ? 'stateShown' : 'stateHidden') })] : []),
     !d.missing && eye(d),
     el('div', { class: 'acts' }, ...(asList && !d.missing ? [scanIt(d), openIt(d)] : []), el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
@@ -744,11 +783,12 @@ async function vaultList(note, reopened) {
   const heads = asList && here && el('div', { class: 'heads' }, head('name', 'name', 'wide'), head('files', 'files', 'c-files'), head('alloc', 'alloc', ''), head('mtime', 'modified', 'c-date'), el('span', { textContent: t('state') }));
   dialog('vault inbox' + (asList ? ' aslist' : ''), el('div', { class: 'titled' }, el('h2', { textContent: t('vault') }), items.length > 0 && el('div', { class: 'views', role: 'group', 'aria-label': t('viewsLabel') }, viewAs('list', 'listView'), viewAs('tiles', 'tilesView'))),
     tabbed && el('div', { class: 'disktabs', role: 'group', 'aria-label': t('disksLabel') }, tab(null, items), ...disks.map(([name, list]) => tab(name, list))),
+    how.modes && modePicker(how.deep, items),
     el('div', { class: 'safe' + (again && !reopened ? ' still' : '') + (many || asList ? ' many' : '') + (asList ? ' list' : '') }, el('div', { class: 'top' }),
       items.length ? el('div', { class: 'inside' }, find, heads, ...groups.map(([name, list]) => el('section', { class: 'disk' }, groups.length > 1 && el('h3', {}, el('b', { textContent: name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
         : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
       el('div', { class: 'front' }, el('span', {}, t('foldersN', num(now.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(now, 'flip main'))),
-    el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : t('vaultHonest')) }),
+    el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : how.deep && items.some((d) => d.findable && !d.missing) ? t('modeSome', num(items.filter((d) => d.findable && !d.missing).length)) : t('vaultHonest')) }),
     el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
   if (find) sift(); if (asList) { countKept(items); fillKept(); if (counting) sortKept(); } $('#dialog .inside').scrollTop = at;
   const goal = typing && find ? find : refocus(); (goal && !goal.disabled ? goal : $('#dialog .end .primary')).focus({ preventScroll: true });

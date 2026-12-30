@@ -1,8 +1,11 @@
 // Hides one folder from the file manager and from the system's search, and undoes it.
 //   Windows: the hidden and system attributes, which Explorer leaves out even with "Hidden items" on,
 //            plus a rule for Windows Search, which otherwise still finds the files inside. No administrator needed.
-//   macOS:   the hidden flag. Spotlight may still find what is inside.
+//   macOS:   the hidden flag. Spotlight may still find what is inside, unless the folder is also buried: Spotlight leaves
+//            out every folder whose name ends in .noindex. There is no other way to tell it that a program can use.
 //   Linux:   its name in a .hidden file next to it (dot-hidden.js).
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -72,5 +75,14 @@ export async function show(p, state) {
 const flip = (p, hidden) => { if (process.platform === 'linux') dot.list(p, hidden); else if (process.platform === 'darwin') execFileSync('/usr/bin/chflags', ['-h', hidden ? 'hidden' : 'nohidden', p], { stdio: 'ignore' }); else mark(p, hidden ? HIDDEN | SYSTEM : 0); };
 export const cover = (p) => flip(p, true);
 export const uncover = (p) => flip(p, false);
+// macOS only: gives a folder the name that Spotlight leaves out, and its own name back. The name it had is also kept on
+// the folder itself, so that it is not lost with the list of the vault. Not every disk can keep it.
+export const BURIED = '.noindex';
+const NAME = 'com.betray32.ceksize.name', mac = process.platform === 'darwin';
+const label = (p, ...args) => run('/usr/bin/xattr', [...args, p]).then((r) => r.stdout.replace(/\n$/, ''), () => null);
+export const bury = mac ? async (from, to) => { await label(from, '-w', NAME, path.basename(from)); try { fs.renameSync(from, to); } catch (e) { await label(from, '-d', NAME); throw e; } } : undefined;
+export const unbury = mac ? async (from, to) => { fs.renameSync(from, to); await label(to, '-d', NAME); } : undefined;
+// Where a buried folder was before, or null if it is not one.
+export const origin = async (p) => { if (!mac || !p.endsWith(BURIED)) return null; const name = await label(p, '-p', NAME); return name && name + BURIED === path.basename(p) ? path.join(path.dirname(p), name) : null; };
 // For a folder that is gone and leaves the vault.
 export const tidy = (p, state) => { if (process.platform === 'linux') dot.tidy(p, state); };

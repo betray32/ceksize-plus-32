@@ -143,7 +143,7 @@ const isFolder = (p) => Promise.race([fs.promises.stat(p).then((s) => s.isDirect
 on('scanned', async (root, w) => {
   const mine = w.asking = {}, ok = await isFolder(root); if (!ok || mine !== w.asking) return null;
   w.root = path.resolve(root); w.folder = root; w.win.setTitle(`${path.basename(root) || root} - CekSize+`);
-  if (!vault.items.some((i) => within(i.path, w.root))) saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
+  if (!vault.items.some((i) => within(vault.at(i), w.root))) saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
   return settings.recent;
 });
 on('is-folder', isFolder);
@@ -200,9 +200,11 @@ async function keep(paths) {
   if (added.length) saveSettings({ recent: settings.recent.filter((r) => !added.some((p) => within(p, path.resolve(r)))) });
   return { added, recent: settings.recent };
 }
-on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown }));
+on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown, modes: !!hider.bury, deep: vault.deep }));
+// macOS: whether folders are also hidden from Spotlight. Resolves with how many could not be changed.
+on('vault-mode', async (deep, w) => { needOpen(w); const failed = await vault.setDeep(deep === true, (m) => { if (!w.win.isDestroyed()) w.win.webContents.send('mode-progress', m); }); w.vaultUntil = Date.now() + OPEN_FOR; return failed; });
 on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
-on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) w.vaultUntil = Date.now() + OPEN_FOR; return r; });
+on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) { w.vaultUntil = Date.now() + OPEN_FOR; await vault.suit(); } return r; });   // a disk that was away may be back
 on('vault-lock', (_, w) => { w.vaultUntil = 0; w.finding?.stop(); });
 on('vault-restart', () => vault.restart());
 // Folders hidden by an earlier vault. One program for each disk, so a slow one does not hold the rest. Resolves with what was found, also when stopped.
@@ -212,7 +214,7 @@ on('vault-find', async (_, w) => {
   run.stop = () => { for (const k of kids.values()) k.kill(); kids.clear(); if (w.finding === run) w.finding = null; end(); };
   const skip = process.platform === 'linux' ? readMounts().map((m) => m.path) : [];
   const roots = (await volumes()).map((v) => v.path); if (w.finding !== run) return [];
-  const ours = () => [...parts.values()].flatMap((m) => m.found).filter((p) => !protectedReason(p, { home: app.getPath('home') }) && !vault.items.some((i) => within(i.path, p) || within(p, i.path)));
+  const ours = () => [...parts.values()].flatMap((m) => m.found).filter((p) => !protectedReason(p, { home: app.getPath('home') }) && !vault.items.some((i) => within(vault.at(i), p) || within(p, vault.at(i))));
   let last = 0;
   for (const root of roots) {
     const kid = utilityProcess.fork(path.join(here, '..', 'engine', 'find-hidden.js'), [], { serviceName: 'CekSize search' }); kids.set(root, kid);
@@ -242,8 +244,8 @@ on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dial
 on('vault-show', (paths, w) => { needOpen(w); return vault.uncover(paths); });
 on('vault-hide', (paths) => vault.cover(paths ?? null));   // hiding never asks for the password
 on('vault-remove', async (p, w) => { needOpen(w); return vault.remove(p); });
-on('vault-open', (p, w) => { needOpen(w); if (!vault.has(p)) throw new Error('not in the vault'); return shell.openPath(p); });
-on('vault-omit', () => vault.items.map((i) => i.path));
+on('vault-open', (p, w) => { needOpen(w); const item = vault.find(p); if (!item) throw new Error('not in the vault'); return shell.openPath(vault.at(item)); });
+on('vault-omit', () => vault.items.map((i) => vault.at(i)));
 
 on('save-as', async ({ name, ext }, w) => (await dialog.showSaveDialog(w.win, { defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })).filePath || null);
 on('save-png', async ({ name, bytes }, w) => {
