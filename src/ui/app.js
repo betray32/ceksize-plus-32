@@ -3,7 +3,7 @@ import { badName } from '/shared/names.js';
 import { t, num, bytes, percent, date, setup, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
-import { KEYS, keyName } from './keys.js';
+import { KEYS, KEY_GROUPS, keyName } from './keys.js';
 import { blueprint, loader, seeker, chest, kept, rising, farewell } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
@@ -17,7 +17,7 @@ function el(tag, props = {}, ...kids) {
 const PATHS = {
   hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
-  eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
@@ -743,28 +743,50 @@ async function hideItems(list) {
 }
 
 // ---------- settings, export, controls ----------
-function keyMap(open) {
+function keyMap() {
   const mac = info.platform === 'darwin', es = spanish(), one = (keys) => keys.map((k) => el('kbd', { textContent: keyName(k, mac, es) }));
-  return el('details', { class: 'keys', open }, el('summary', { textContent: t('keys') }), el('dl', {}, ...KEYS.filter(([k]) => !['vault', 'hideAll'].includes(k) || vaultOk).flatMap(([k, a, b]) => [el('dt', { textContent: t(k) }),
-    el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))])));
+  const row = (id) => { const [k, a, b] = KEYS.find(([x]) => x === id); return [el('dt', { textContent: t(k) }), el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))]; };
+  return KEY_GROUPS.filter(([name]) => name !== 'keysVault' || vaultOk).flatMap(([name, ids]) => [el('h4', { textContent: t(name) }), el('dl', { class: 'keys' }, ...ids.flatMap(row))]);
 }
-async function settingsDialog(showKeys = false) {
-  const sel = (key, options, num0) => { const s = el('select', { 'aria-label': t(key) }, ...options.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = async () => { await save({ [key]: num0 ? +s.value : s.value }); applyConfig(); if (key === 'lang') settingsDialog(); }; return s; };
-  const ig = await host.call('integration');
-  const skip = el('input', { value: cfg.exclude.join(', '), placeholder: 'node_modules, .git', onchange: () => save({ exclude: skip.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
-  const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, onchange: () => { save({ dupMinMb: Math.max(0.01, +dup.value || 1) }); if (S.tab === 'dupes') lists(); } });
-  const check = (label, on, fn) => { const c = el('input', { type: 'checkbox', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check' }, c, label); };
-  dialog('', el('h2', { textContent: t('settings') }), el('div', { class: 'set' },
-    t('language'), sel('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']]), t('theme'), sel('theme', [['dark', t('dark')], ['light', t('light')]]),
-    t('defaultView'), sel('defaultView', VIEWS.map((v) => [v, t(v)])),
-    t('units'), sel('units', [['binary', t('binary')], ['decimal', t('decimal')]]), t('threads'), sel('threads', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, n])], true),
-    el('div', {}, t('exclude'), el('small', { textContent: t('excludeHelp') })), skip, t('dupMin'), dup),
-  check(t('splash'), cfg.splash, (c) => save({ splash: c.checked })),
-  check(t('confirmTrash'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
-  ig.supported ? check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
-  keyMap(showKeys === true),
-  el('div', { class: 'end' }, el('span', { style: 'flex:1;align-self:center;color:var(--ink2)', textContent: 'CekSize+ ' + info.version }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
-  if (showKeys === true) { const m = $('#dialog .keys'); m.scrollIntoView({ block: 'start' }); m.firstChild.focus(); }
+// What each diagram looks like, for choosing the one to open with.
+const VIEW_ART = {
+  tree: 'M24 30V20M24 20H10V12M24 20V12M24 20H38V12M7 5h6v6H7zM21 5h6v6h-6zM35 5h6v6h-6zM18 30h12',
+  pie: 'M24 4a13 13 0 1 0 13 13H24zM28 3a11 11 0 0 1 10 10H28z', treemap: 'M6 4h20v26H6zM28 4h14v14H28zM28 20h6v10h-6zM36 20h6v10h-6z',
+  sunburst: 'M24 12a5 5 0 1 0 .01 0zM24 8a9 9 0 0 1 9 9M24 26a9 9 0 0 1-9-9M24 4a13 13 0 0 1 12 8M12 22a13 13 0 0 1-1-7M29 29a13 13 0 0 0 7-7', bubbles: 'M17 5a9 9 0 1 0 .01 0zM34 7a5 5 0 1 0 .01 0zM32 20a5.5 5.5 0 1 0 .01 0z', layers: 'M5 4h38v6H5zM5 13h24v6H5zM32 13h11v6H32zM5 22h13v6H5zM21 22h8v6h-8z',
+};
+const viewArt = (v) => { const s = icon('scan', 'art'); s.setAttribute('viewBox', '0 0 48 34'); s.firstChild.setAttribute('d', VIEW_ART[v]); return s; };
+let settingsAt = 'look';
+async function settingsDialog(at) {
+  const ig = await host.call('integration'); if (at === true) settingsAt = 'keys'; else if (at !== 'again') settingsAt = 'look';
+  // A choice among a few, all in sight. The arrows move through it, as in any group of radio buttons.
+  const pick = (key, cls, options) => el('div', { class: 'pick ' + cls, role: 'radiogroup', 'aria-label': t(key) }, ...options.map(([v, label, art]) => {
+    const r = el('input', { type: 'radio', name: 'set-' + key, value: String(v), checked: cfg[key] === v });
+    r.onchange = async () => { await save({ [key]: v }); applyConfig(); if (key === 'lang') { await settingsDialog('again'); $('#dialog [name=set-lang]:checked').focus(); } };
+    return el('label', {}, r, art, el('span', { textContent: label }));
+  }));
+  const field = (label, help, control, cls = '') => el('div', { class: 'field-row ' + cls }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), control);
+  const check = (label, help, on, fn) => { const c = el('input', { type: 'checkbox', role: 'switch', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check field-row' }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), c); };
+  const skip = el('input', { value: cfg.exclude.join(', '), placeholder: 'node_modules, .git', spellcheck: false, 'aria-label': t('exclude'), onchange: () => save({ exclude: skip.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
+  const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, 'aria-label': t('dupMin'), onchange: () => { save({ dupMinMb: Math.max(0.01, +dup.value || 1) }); if (S.tab === 'dupes') lists(); } });
+  const look = (v) => el('span', { class: 'mini ' + v, 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i'));
+  const sections = [
+    ['look', 'look', t('setLook'), [field(t('theme'), '', pick('theme', 'themes', [['dark', t('dark'), look('dark')], ['light', t('light'), look('light')]]), 'tall'), field(t('defaultView'), '', pick('defaultView', 'arts', VIEWS.map((v) => [v, t(v), viewArt(v)])), 'tall'),
+      field(t('language'), '', pick('lang', 'chips', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']])), check(t('splash'), '', cfg.splash, (c) => save({ splash: c.checked }))]],
+    ['scan', 'scan', t('setScan'), [field(t('units'), '', pick('units', 'chips', [['binary', t('binary')], ['decimal', t('decimal')]])), field(t('threads'), t('threadsHelp'), pick('threads', 'chips', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, String(n)])])),
+      field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), '', el('span', { class: 'unit' }, dup, 'MB'))]],
+    ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
+      ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
+      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['tiles', t('tilesView'), icon('tiles')], ['list', t('listView'), icon('list')]]))]],
+    ['keys', 'keyboard', t('keys'), keyMap()],
+  ];
+  const show = (id, focus) => { settingsAt = id; for (const b of document.querySelectorAll('#dialog .rail [role=tab]')) { const on = b.dataset.id === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); } for (const p of document.querySelectorAll('#dialog .panel')) { p.hidden = p.id !== 'set-' + id; if (!p.hidden) p.scrollTop = 0; } };
+  const step = (e) => { const i = sections.findIndex(([id]) => id === settingsAt), n = sections.length, to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); show(sections[(to + n) % n][0], true); };
+  dialog('settings', el('nav', { class: 'rail' }, el('h2', { textContent: t('settings') }),
+    el('div', { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': t('settings'), onkeydown: step }, ...sections.map(([id, art, name]) => el('button', { role: 'tab', id: 'tab-' + id, 'data-id': id, 'aria-controls': 'set-' + id, onclick: () => show(id) }, el('i', {}, icon(art)), el('span', { textContent: name })))),
+    el('div', { class: 'root' }, el('img', { src: 'assets/icon.png', alt: '', width: 44, height: 44 }), el('div', {}, el('b', { textContent: 'CekSize+' }), el('small', { textContent: info.version })))),
+  ...sections.map(([id, , name, rows]) => el('section', { class: 'panel', id: 'set-' + id, role: 'tabpanel', 'aria-labelledby': 'tab-' + id }, el('h3', { textContent: name }), ...rows)),
+  el('button', { class: 'icon shut', title: t('close'), 'aria-label': t('close'), onclick: closeDialog }, icon('erase')));
+  show(settingsAt, true);
 }
 async function exportCsv(filesToo) { const file = await host.call('save-as', { name: 'ceksize', ext: 'csv' }); if (!file) return; try { toast(t('exported', num(await ask('exportCsv', { id: S.focus, file, filesToo })))); } catch (e) { toast(e.message); } }
 async function exportPng() {
