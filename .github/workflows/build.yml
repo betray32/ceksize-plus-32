@@ -63,7 +63,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p shots
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libglib2.0-bin dmsetup udisks2 ./dist/*.deb
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libglib2.0-bin dmsetup udisks2 dolphin breeze-icon-theme xdotool imagemagick ./dist/*.deb
           # There is nobody to type a password here.
           echo 'polkit.addRule(function (a, s) { if (a.id.indexOf("org.freedesktop.udisks2.") === 0) return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/50-cek.rules > /dev/null; sudo systemctl restart polkit udisks2
           desktop-file-validate /usr/share/applications/CekSizePlus.desktop || true
@@ -73,7 +73,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           app=$(realpath dist/*.AppImage); chmod +x "$app"
-          EXPECT_EXE="$app" xvfb-run -a -s '-screen 0 1400x900x24' node scripts/check-linux.mjs "$app" /usr/share shots/appimage.png
+          XDG_CURRENT_DESKTOP=KDE EXPECT_EXE="$app" xvfb-run -a -s '-screen 0 1400x900x24' node scripts/check-linux.mjs "$app" /usr/share shots/appimage.png
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with: { name: Linux-pictures, path: shots/, retention-days: 7 }

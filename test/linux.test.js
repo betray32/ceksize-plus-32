@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseMounts, disks, elsewhere } from '../src/engine/mounts.js';
 import { parseBlocks, reason } from '../src/main/mounting.js';
-import { filesScript } from '../src/main/files-script.js';
+import { filesScript, serviceMenu, isKde } from '../src/main/files-script.js';
 import { protectedReason } from '../src/main/protect.js';
 
 const ubuntu = parseMounts(`sysfs /sys sysfs rw 0 0
@@ -62,4 +62,9 @@ test('disks that can be mounted, and the ones that can be unmounted', () => {
   ] }));
   assert.deepEqual(r.off.map((d) => [d.device, d.name]), [['/dev/nvme0n1p4', 'Windows'], ['/dev/sdc', 'Pendrive']]); assert.deepEqual(r.on, [{ device: '/dev/sdb1', path: '/media/ana/USB' }]);
   assert.deepEqual(['GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized: x', 'Error.DeviceBusy: target is busy', 'ENOENT undefined', '1 x'].map(reason), ['denied', 'busy', 'missing', 'failed']);
+});
+test('the Dolphin menu, and when it is used', () => {
+  const text = serviceMenu(['/opt/CekSize+/CekSizePlus'], 'Scan'); assert.match(text, /^Exec="\/opt\/CekSize\+\/CekSizePlus" %f$/m); assert.match(text, /^MimeType=inode\/directory;$/m);
+  assert.ok(serviceMenu(['/a b/50% $x"y', '/z'], 'Scan').includes('Exec="/a b/50%% \\\\$x\\\\"y" "/z" %f'));
+  assert.deepEqual(['KDE', 'plasma:KDE', 'ubuntu:GNOME', '', undefined].map((d) => isKde(d ?? '')), [true, true, false, false, false]);
 });

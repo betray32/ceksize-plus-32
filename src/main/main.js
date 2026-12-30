@@ -9,6 +9,7 @@ import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
 import * as hider from './hide.js';
 import * as integration from './integration.js';
+import { isKde } from './files-script.js';
 import * as mounting from './mounting.js';
 
 const here = import.meta.dirname;
@@ -127,7 +128,7 @@ function on(name, fn) {
 const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error('outside the scanned folder'); return path.resolve(p); };
 
 let splashed = false;
-on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
+on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, kde: process.platform === 'linux' && isKde(), version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
 on('settings', (patch) => { saveSettings(patch); return settings; });
 // Asked without stopping the windows: a disk that went away without notice, or a network folder, may never answer.
 const isFolder = (p) => Promise.race([fs.promises.stat(p).then((s) => s.isDirectory(), () => false), new Promise((r) => setTimeout(r, 6000, false))]);

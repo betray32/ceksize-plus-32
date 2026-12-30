@@ -514,7 +514,7 @@ function folderMenu(e) {
   const d = S.focusInfo; if (!d || !S.rootPath) return;
   placeMenu(e, { ...d, id: S.focus });
 }
-const openIn = () => t({ win32: 'openWin', darwin: 'openMac' }[info.platform] ?? 'openLinux');
+const openIn = () => t({ win32: 'openWin', darwin: 'openMac' }[info.platform] ?? (info.kde ? 'openKde' : 'openLinux'));
 // One folder that is not a row: the one being looked at, or one in the path at the top.
 function placeMenu(e, d) {
   S.sel.clear(); S.cursor = -1; selected();   // nothing else may look like the target
@@ -567,7 +567,7 @@ function askPassword(title, text, action, method, next) {
 async function openVault(pending) {
   const v = await host.call('vault'); if (v.broken) return toast(t('vaultBroken'));
   const go = async () => { if (pending) await hideItems(pending); vaultList(); };
-  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
+  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
@@ -756,7 +756,7 @@ async function settingsDialog(showKeys = false) {
     el('div', {}, t('exclude'), el('small', { textContent: t('excludeHelp') })), skip, t('dupMin'), dup),
   check(t('splash'), cfg.splash, (c) => save({ splash: c.checked })),
   check(t('confirmTrash'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
-  ig.supported ? check(t(info.platform === 'linux' ? 'integrationLinux' : 'integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
+  ig.supported ? check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }) : null,
   keyMap(showKeys === true),
   el('div', { class: 'end' }, el('span', { style: 'flex:1;align-self:center;color:var(--ink2)', textContent: 'CekSize+ ' + info.version }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
   if (showKeys === true) { const m = $('#dialog .keys'); m.scrollIntoView({ block: 'start' }); m.firstChild.focus(); }

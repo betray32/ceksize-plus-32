@@ -47,7 +47,7 @@ Download the installer from [Releases](https://github.com/betray32/ceksize-plus-
 sudo apt install ./CekSizePlus-*-linux-*.deb
 ```
 
-There is also an `.AppImage` that needs no installing: make it executable and open it. The start screen also mounts and unmounts disks there. Prefer the `.deb` on Ubuntu 24.04 or later, which does not let an AppImage use Chromium's sandbox, so the app starts without that layer of protection. *Scan with CekSize+* can be added to Files from the app's settings and appears under *Scripts*. Scans on Linux ask about files one by one, so they are slower.
+There is also an `.AppImage` that needs no installing: make it executable and open it. The start screen also mounts and unmounts disks there. Prefer the `.deb` on Ubuntu 24.04 or later, which does not let an AppImage use Chromium's sandbox, so the app starts without that layer of protection. *Scan with CekSize+* can be added to Files, or to Dolphin on KDE, from the app's settings and appears under *Scripts*. Scans on Linux ask about files one by one, so they are slower.
 
 ## Why it is fast
 

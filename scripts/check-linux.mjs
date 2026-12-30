@@ -28,13 +28,24 @@ try {
   await wait(2500); fs.writeFileSync(picture, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
 
   await js(`document.querySelector('#gear').click()`); await wait(700);
-  const box = `[...document.querySelectorAll('dialog label.check, .dialog label.check, label.check')].find((l) => /Files|Archivos/.test(l.textContent))?.querySelector('input')`;
+  const box = `[...document.querySelectorAll('dialog label.check, .dialog label.check, label.check')].find((l) => /Files|Dolphin/.test(l.textContent))?.querySelector('input')`;
   assert.equal(await js(`return ${box}?.checked`), false, 'the menu setting is missing');
   await js(`${box}.click()`); await wait(700);
+  if (process.env.XDG_CURRENT_DESKTOP === 'KDE') {
+    // Dolphin itself is opened, to see the entry in its menu.
+    const menu = path.join(data, 'kio', 'servicemenus', 'ceksizeplus.desktop'), text = fs.readFileSync(menu, 'utf8'); assert.ok(fs.statSync(menu).mode & 0o100, 'not executable'); assert.ok(text.includes(`Exec="${process.env.EXPECT_EXE ?? exe}" %f`), text);
+    const place = path.join(profile, 'dolphin'), target = path.join(place, 'Mi carpeta ñ'); fs.mkdirSync(target, { recursive: true });
+    const dolphin = spawn('dolphin', ['--new-window', '--select', target], { stdio: 'ignore', env, detached: true }), x = (...a) => { const r = spawnSync('xdotool', a, { encoding: 'utf8', timeout: 5000 }); return r.stdout.trim(); };
+    let id = ''; for (let i = 0; i < 60 && !id; i++) { await wait(250); id = x('search', '--onlyvisible', '--class', 'dolphin').split('\n').pop(); } assert.ok(id, 'Dolphin did not open'); await wait(4000);
+    x('windowraise', id); x('windowfocus', id); await wait(500); x('key', 'Menu'); await wait(1500); spawnSync('import', ['-window', 'root', picture.replace('.png', '-dolphin.png')]);
+    try { process.kill(-dolphin.pid); } catch { /* closed */ }
+    await js(`${box}.click()`); await wait(700); assert.equal(fs.existsSync(menu), false, 'the menu stays behind'); console.log('Dolphin menu: added and removed');
+  } else {
   const scripts = path.join(data, 'nautilus', 'scripts'), [name] = fs.readdirSync(scripts), text = fs.readFileSync(path.join(scripts, name), 'utf8');
   assert.ok(fs.statSync(path.join(scripts, name)).mode & 0o100, 'not executable'); assert.ok(text.includes(`'${process.env.EXPECT_EXE ?? exe}'`), text);
   assert.equal(spawnSync('sh', ['-n', path.join(scripts, name)]).status, 0); console.log('Files script:', name);
   await js(`${box}.click()`); await wait(700); assert.deepEqual(fs.readdirSync(scripts), [], 'the script stays behind');
+  }
 
   // The vault: Files must stop listing the folder. gio lists as Files does.
   const holder = path.join(profile, 'holder'), secret = path.join(holder, 'Mi carpeta ñ'); fs.mkdirSync(secret, { recursive: true }); fs.mkdirSync(path.join(holder, 'other')); fs.writeFileSync(path.join(secret, 'a'), 'x');

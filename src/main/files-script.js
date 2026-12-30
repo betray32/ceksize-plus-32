@@ -10,3 +10,20 @@ if [ -n "$1" ]; then
 fi
 exec ${command.map(quote).join(' ')} "$folder"
 `;
+
+// The same for Dolphin, the file manager of KDE: a service menu, which it shows for folders only. The path is
+// quoted twice, as the desktop entry format asks: once for the argument, once for the value of the key.
+const argument = (s) => `"${s.replace(/["`$\\]/g, '\\$&').replaceAll('%', '%%')}"`;
+export const serviceMenu = (command, label) => `[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+Actions=ceksizeScan;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
+
+[Desktop Action ceksizeScan]
+Name=${label}
+Icon=CekSizePlus
+Exec=${command.map(argument).join(' ').replaceAll('\\', '\\\\')} %f
+`;
+export const isKde = (desktop = process.env.XDG_CURRENT_DESKTOP) => /(^|:)KDE(:|$)/i.test(desktop ?? '');
