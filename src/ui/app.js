@@ -15,6 +15,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
+  less: 'M12 5v14M6 13l6 6 6-6', spark: 'M12 3l1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5M16.500 18.500h5', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', phone: 'M8 3h8v18H8zM11 18h2', twins: 'M8 8h12v12H8zM4 16V4h12',
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
@@ -85,6 +86,7 @@ const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%'
 async function start(root) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
+  const again = !!S.check && S.rootPath === root; closeCheck();
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
@@ -98,7 +100,7 @@ async function start(root) {
     const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
-    busy(null); notice(); controls(); status(); await refresh(true);
+    busy(null); notice(); controls(); status(); await refresh(true); if (again && token === S.token) openCheck();
   } catch (e) {
     if (token !== S.token) return;
     S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', reason(e)));
@@ -130,7 +132,7 @@ function visitBar() {
 }
 async function leaveVisit() {
   if (!visit) return; if (S.deleting) return toast(t('deleteFirst'));
-  const { from } = visit; visit = null; if (!from) return goHome();
+  closeCheck(); const { from } = visit; visit = null; if (!from) return goHome();
   const token = S.token = {};
   if (from.whole) {
     const recent = await host.call('scanned', from.root), root = recent && await ask('back'); if (token !== S.token) return;
@@ -145,6 +147,7 @@ async function leaveVisit() {
   if (id) focusOn(id, true); if (from.found) query(from.found);
 }
 async function goHome() {
+  closeCheck();
   diskAsk++; MENU.hidden = true; visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
@@ -194,7 +197,7 @@ async function refresh(animate) {
     if (mine !== turn) return;
     S.focusInfo = desc; S.kinds = kinds; if (S.only >= 0 && !kinds.cats[S.only].value) S.only = -1;
     status();
-    summary(); crumbs(trail); picked();
+    summary(); crumbs(trail); picked(); if (S.check) return await drawCheck();
     await Promise.all([lists(), diagram(animate)]);
   } catch (e) { if (mine !== turn) return; if (e.message === 'gone' && S.focus) { S.focus = 0; return refresh(animate); } if (e.message !== 'nothing scanned') console.error(e); }
 }
@@ -212,7 +215,7 @@ async function travel(back) {
 }
 function focusOn(id, travelling) {
   if (id === S.focus) return;
-  if (!travelling) { past.push(S.focus); ahead = []; }
+  closeCheck(); if (!travelling) { past.push(S.focus); ahead = []; }
   S.focus = id; S.sel.clear(); S.cursor = -1; S.dupes = null; S.resultsOf = null;
   if (S.tab === 'results') { S.tab = 'folders'; $('#search').value = ''; tabs(); }
   refresh(true);
@@ -442,13 +445,61 @@ async function pickCanvas(e) {
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && !secondary(e)) pickCanvas(e); });
 canvas.addEventListener('dblclick', async (e) => { const i = local(e); if (i >= 0 && chart.id(i) >= 0) activate(await describe(chart.id(i))); });
 canvas.addEventListener('contextmenu', async (e) => { e.preventDefault(); const at = { clientX: e.clientX, clientY: e.clientY }; if (await pickCanvas({ button: 2, ctrlKey: false, metaKey: false, clientX: e.clientX, clientY: e.clientY })) contextMenu(at); else folderMenu(at); });
-new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && diagram(false), 60); }).observe($('#stage'), { box: 'device-pixel-content-box' });   // in screen pixels, so moving to a screen with another scale counts too
+new ResizeObserver(() => { clearTimeout(S.rz); S.rz = setTimeout(() => S.focusInfo && !S.check && diagram(false), 60); }).observe($('#stage'), { box: 'device-pixel-content-box' });   // in screen pixels, so moving to a screen with another scale counts too
 for (const e of ['pointermove', 'focus', 'resize']) addEventListener(e, () => { if (drawnFor && drawnFor !== devicePixelRatio && S.focusInfo) { drawnFor = devicePixelRatio; diagram(false); } });   // in case that goes unnoticed
 
 function tooltip(e, title, text) {
   const tip = $('#tip'); if (!e) { tip.hidden = true; return; }
   tip.replaceChildren(el('b', { textContent: title }), ...(text ? text.split('\n').flatMap((l, i) => [i ? el('br') : null, el('span', { textContent: l })]).filter(Boolean) : [])); tip.hidden = false;
   const r = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX + 14)) + 'px'; tip.style.top = (e.clientY + r.height + 22 > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16) + 'px';
+}
+
+// ---------- checkup ----------
+// The folder on screen, read as advice: what weighs the most and the least, and what could go.
+const GROUPS = { caches: 'bolt', dev: 'code', bin: 'trash', installers: 'box', downloads: 'save', backups: 'phone', old: 'clock' };
+const amount = (d) => bytes(d.alloc);
+function openCheck() { if (S.check || S.scanning || !S.root) return; unselect(); S.check = { open: null, off: new Map() }; $('#check').setAttribute('aria-pressed', 'true'); $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').replaceChildren(waitBox(t('checking'), 140)); drawCheck(true); }
+function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); $('#check').setAttribute('aria-pressed', 'false'); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
+function leaveCheck(tab) { closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $('#check').focus(); }
+const whereIs = (d) => { const root = bare(S.rootPath), up = d.path.slice(0, -d.name.length - 1); return up.length > root.length && root !== '/' ? up.slice(root.length).replace(/^[\\/]/, '') : root === '/' ? up : ''; };   // nothing if it is right there
+// A ring of three parts: what can go without a thought, what to look at first, and the rest.
+function ring(r) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), total = r.total || 1; s.setAttribute('viewBox', '0 0 120 120'); s.setAttribute('aria-hidden', 'true'); let from = 0;
+  const arc = (cls, share) => { const c = document.createElementNS(NS, 'circle'); for (const [k, v] of Object.entries({ cx: 60, cy: 60, r: 50, pathLength: 100, class: cls, 'stroke-dasharray': `${share} 100`, 'stroke-dashoffset': -from })) c.setAttribute(k, v); from += share; return c; };
+  // A part too small to see still gets a mark.
+  const part = (v) => (v > 0 ? Math.max(1.2, v / total * 100) : 0); s.append(arc('all', 100)); from = 0; if (r.safe) s.append(arc('sure', part(r.safe))); if (r.review) s.append(arc('review', part(r.review))); return s;
+}
+let checkTurn = 0;
+async function drawCheck(first) {
+  const mine = ++checkTurn, state = S.check, box = $('#checkup'), r = await ask('checkup', { id: S.focus }); if (mine !== checkTurn || state !== S.check || !state) return;
+  const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, name = base(S.focusInfo.name) || S.rootPath;
+  const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
+  const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, el('strong', { textContent: percent(win / (r.total || 1)) }), el('span', { textContent: t('ofThis') }))),
+    el('div', { class: 'say' }, el('h2', { textContent: win ? t('canWin', bytes(win)) : t('allClean') }), el('p', { textContent: win ? t('canWinText', name) : t('allCleanText', name) }),
+      win ? el('ul', { class: 'legend' }, ...[['sure', r.safe], ['review', r.review]].filter(([, v]) => v).map(([k, v]) => el('li', { class: k }, el('b', { textContent: bytes(v) }), el('span', { textContent: t(k === 'sure' ? 'safeSum' : 'reviewSum') })))) : null,
+      disk && el('p', { class: 'after' }, icon('disk'), el('span', { textContent: win ? t('diskAfter', bytes(disk.free), bytes(disk.free + win)) : t('free', bytes(disk.free), bytes(disk.total)) }))));
+  const places = (title, text, list, most) => { const max = r.most[0].alloc || 1; return el('section', { class: 'heap ' + (most ? 'most' : 'least') }, el('h3', {}, icon(most ? 'up' : 'less'), t(title)), el('ol', {}, ...list.map((d, i) => el('li', { style: `--i:${i}` }, el('button', { 'data-key': title + d.id, title: d.path, onclick: () => (d.dir ? focusOn(d.id) : reveal(d)) }, el('i', { class: 'fill', style: `width:${percentWidth(d.alloc / max)}` }), kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) })), el('span', { class: 'v' }, el('b', { textContent: amount(d) }), el('small', { textContent: percent(d.alloc / (r.total || 1)) })))))), text && el('p', { textContent: text })); };
+  const card = (g, i) => {
+    const off = state.off.get(g.key) ?? new Set(g.safe ? [] : g.items.map((d) => d.path)); state.off.set(g.key, off); const bin = g.key === 'bin', opened = state.open === g.key;
+    const head = el('button', { class: 'head', 'data-key': g.key, 'aria-expanded': String(opened), onclick: () => { state.open = state.open === g.key ? null : g.key; for (const c of box.querySelectorAll('.card')) { const on = c.dataset.group === state.open; c.classList.toggle('open', on); c.querySelector('.head').setAttribute('aria-expanded', String(on)); c.querySelector('.body').inert = !on; } } },
+      el('i', { class: 'tile' }, icon(GROUPS[g.key])), el('span', { class: 'what' }, el('b', { textContent: t('g_' + g.key) }), el('small', { textContent: t('g_' + g.key + 'Why') })), chip(g.safe), el('span', { class: 'v' }, el('b', { textContent: bytes(g.total) }), el('small', { textContent: t('items', num(g.count)) })), icon('chevron', 'turn'));
+    const go = el('button', { class: 'primary', 'data-key': g.key + '-go', onclick: async () => {
+      const list = g.items.filter((d) => !off.has(d.path)); if (!list.length || S.deleting) return;
+      S.sel.clear(); for (const d of list) S.sel.set(d.id, d); const token = S.token; await removeItems(false); if (token === S.token && S.check) S.sel.clear();
+    } });
+    const all = el('input', { type: 'checkbox', 'data-key': g.key + '-all' }), boxes = g.items.map((d) => el('input', { type: 'checkbox', checked: !off.has(d.path), 'data-key': g.key + d.id, 'aria-label': d.name, onchange: (e) => { if (e.currentTarget.checked) off.delete(d.path); else off.add(d.path); count(); } }));
+    const count = () => { const on = g.items.filter((d) => !off.has(d.path)); all.checked = on.length === g.items.length; all.indeterminate = on.length > 0 && !all.checked; go.disabled = !on.length; go.replaceChildren(icon('trash'), on.length ? t('sendN', num(on.length), bytes(on.reduce((a, d) => a + d.alloc, 0))) : t('sendNone')); };
+    all.onchange = () => { g.items.forEach((d, k) => { boxes[k].checked = all.checked; if (all.checked) off.delete(d.path); else off.add(d.path); }); count(); }; count();
+    const rows = g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, bin ? null : boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
+    return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
+      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', onclick: () => openItem(g.items[0]) }, icon('open'), t('openBin')) : go))));
+  };
+  const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
+  box.ariaLabel = t('checkup'); box.classList.toggle('enter', !!first);
+  box.replaceChildren(el('div', { class: 'in' }, el('button', { class: 'plain leave', 'data-key': 'leave', onclick: () => leaveCheck() }, icon('back'), t('backToLists')), hero,
+    r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null,
+    r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more));
+  box.scrollTop = top; if (first) box.querySelector('.leave').focus({ preventScroll: true }); else if (held) box.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
 }
 
 // ---------- selection and actions ----------
@@ -920,12 +971,13 @@ function status(ms) {
 }
 function controls() {
   const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
+  $('#check').hidden = !on || S.scanning; $('#check').replaceChildren(icon('spark'), el('span', { textContent: t('checkup') })); $('#check').title = t('checkupTip');
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
   if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
 }
 // What was selected in another list is out of sight: it must not go with what is deleted next.
 function unselect() { if (S.sel.size) { S.sel.clear(); S.anchor = -1; selected(); } }
-function query(text) { unselect(); $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
+function query(text) { if (S.check) { closeCheck(); refresh(false); } unselect(); $('#search').value = text; S.resultsOf = text; S.tab = 'results'; tabs(); lists(); }
 // The star keeps the diagram on screen as the one every folder opens with.
 function starView() {
   const on = cfg.view === cfg.defaultView, b = $('#star'); b.replaceChildren(icon('star')); b.setAttribute('aria-pressed', String(on)); b.title = b.ariaLabel = t(on ? 'isDefault' : 'makeDefault', t(cfg.view));
@@ -972,6 +1024,7 @@ function applyConfig(animate = true) {
   drawRecent(); return drawDisks(vols);
 }
 $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#check').onclick = () => (S.check ? leaveCheck() : openCheck());
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -995,6 +1048,8 @@ addEventListener('keydown', async (e) => {
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || S.scanning ? undefined : $('#check').click(); }
+  if (S.check && !(k === 'F5' || (ctrl && k.toLowerCase() === 'r'))) { if (k === 'Escape') leaveCheck(); return; }   // the lists behind it get no keys
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;
     if (ctrl) { if (S.tab !== TABS[k - 1]) unselect(); S.tab = TABS[k - 1]; tabs(); return lists(); }

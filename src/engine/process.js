@@ -6,6 +6,7 @@ import { scan } from './scanner.js';
 import * as layouts from './layouts.js';
 import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
+import { checkup } from './checkup.js';
 import { volumes, watchDisks } from './volumes.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
@@ -81,6 +82,7 @@ const methods = {
   kinds: ({ id, ...o }) => queries.kinds(at(id), id, o),
   ages: ({ id, ...o }) => queries.ages(at(id), id, o),
   search: ({ id, ...o }) => queries.search(at(id), id, o),
+  checkup: ({ id }) => checkup(at(id), id),
   empties: ({ id }) => queries.emptyFolders(at(id), id),
   async duplicates({ id, min }) {
     if (dupes) dupes.cancelled = true;

@@ -1,7 +1,7 @@
 {
   "name": "ceksize-plus",
   "productName": "CekSize+",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Fast disk space analyzer for Windows, macOS and Linux",
   "private": true,
   "type": "module",
