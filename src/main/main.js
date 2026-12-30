@@ -12,6 +12,7 @@ import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
+import { volumes } from '../engine/volumes.js';
 
 const here = import.meta.dirname;
 const UI = path.join(here, '..', 'ui');
@@ -77,7 +78,7 @@ function createWindow(folder = null) {
   });
   win.once('ready-to-show', () => win.show());
   for (const e of ['query-session-end', 'session-end']) win.on(e, coverAll);   // Windows is closing: the app gets no other notice
-  win.on('closed', () => { state.engine?.kill(); windows.delete(key); });
+  win.on('closed', () => { state.engine?.kill(); state.finding?.stop(); windows.delete(key); });
   win.loadURL('ceksize://app/index.html');
   return win;
 }
@@ -196,7 +197,38 @@ async function keep(paths) {
 on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown }));
 on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
 on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) w.vaultUntil = Date.now() + OPEN_FOR; return r; });
-on('vault-lock', (_, w) => { w.vaultUntil = 0; });
+on('vault-lock', (_, w) => { w.vaultUntil = 0; w.finding?.stop(); });
+on('vault-restart', () => vault.restart());
+// Folders hidden by an earlier vault. One program for each disk, so a slow one does not hold the rest. Resolves with what was found, also when stopped.
+on('vault-find', async (_, w) => {
+  needOpen(w); w.finding?.stop(); w.lost = new Set();
+  const kids = new Map(), parts = new Map(), run = w.finding = {}; let end; const over = new Promise((r) => { end = r; });
+  run.stop = () => { for (const k of kids.values()) k.kill(); kids.clear(); if (w.finding === run) w.finding = null; end(); };
+  const skip = process.platform === 'linux' ? readMounts().map((m) => m.path) : [];
+  const roots = (await volumes()).map((v) => v.path); if (w.finding !== run) return [];
+  const ours = () => [...parts.values()].flatMap((m) => m.found).filter((p) => !protectedReason(p, { home: app.getPath('home') }) && !vault.items.some((i) => within(i.path, p) || within(p, i.path)));
+  let last = 0;
+  for (const root of roots) {
+    const kid = utilityProcess.fork(path.join(here, '..', 'engine', 'find-hidden.js'), [], { serviceName: 'CekSize search' }); kids.set(root, kid);
+    const gone = () => { if (kids.get(root) !== kid) return; kids.delete(root); kid.kill(); if (!kids.size) run.stop(); };
+    kid.on('message', (m) => {
+      if (w.finding !== run) return; if (m.done) return gone();
+      parts.set(root, m); w.vaultUntil = Date.now() + OPEN_FOR;
+      if (Date.now() - last > 120 && !w.win.isDestroyed()) { last = Date.now(); w.win.webContents.send('find-progress', { dirs: [...parts.values()].reduce((a, p) => a + p.dirs, 0), found: ours().length }); }
+    });
+    kid.on('exit', gone); kid.postMessage({ root, skip: skip.filter((p) => p !== root) });
+  }
+  if (!roots.length) run.stop();
+  await over; const found = ours().sort((a, b) => a.localeCompare(b)); w.lost = new Set(found); return found;
+});
+on('vault-find-stop', (_, w) => { w.finding?.stop(); });
+// Only for what the search found. Back into the vault, still hidden, or shown for good.
+on('vault-recover', async ({ paths, show }, w) => {
+  needOpen(w); const done = [];
+  for (const p of paths) if (w.lost?.has(p)) try { await (show ? vault.reveal(p) : vault.add(p, true)); done.push(p); w.lost.delete(p); w.vaultUntil = Date.now() + OPEN_FOR; } catch (e) { console.error('could not recover a folder:', e.message); }
+  if (!show && done.length) saveSettings({ recent: settings.recent.filter((r) => !done.some((p) => within(p, path.resolve(r)))) });
+  return { done, recent: settings.recent };
+});
 on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(password); });
 on('vault-list', (_, w) => { needOpen(w); if (process.platform !== 'linux') return vault.list(); const mounts = readMounts(); return vault.list().map((d) => ({ ...d, disk: diskName(d.path, mounts) })); });
 on('vault-add', (paths) => keep(paths.map(guard)));

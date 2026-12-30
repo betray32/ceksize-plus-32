@@ -597,7 +597,7 @@ function askPassword(title, text, action, method, next) {
   });
 }
 async function openVault(pending) {
-  const v = await host.call('vault'); if (v.broken) return toast(t('vaultBroken'));
+  const v = await host.call('vault'); if (v.broken) return vaultLost();
   const go = async () => { if (pending) await hideItems(pending); vaultList(); };
   if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
@@ -607,6 +607,37 @@ async function openVault(pending) {
     if (r.recovery) return changePassword(t('recovered'));
     vaultList();
   });
+}
+// The list is there but cannot be read, as after installing Windows again.
+function vaultLost() {
+  const go = el('button', { class: 'primary', textContent: t('startOver'), onclick: async () => { try { await host.call('vault-restart'); openVault(); } catch { closeDialog(); toast(t('vaultBroken')); } } });
+  dialog('vault', chest(false), el('h2', { textContent: t('vault') }), el('p', { textContent: t('vaultBroken') + ' ' + t('startOverText') }), el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }), go)); go.focus();
+}
+// Looks for folders that an earlier vault hid, on every disk, and offers to put them back or to show them.
+let findTold = () => {}; host.on('find-progress', (m) => findTold(m));
+async function findLost() {
+  clearTimeout(vaultTimer);
+  const count = el('p', { role: 'status', textContent: t('finding') }), end = el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('findStop'), onclick: (e) => { e.currentTarget.disabled = true; host.call('vault-find-stop'); } }));
+  dialog('vault finder', seeker(120), el('h2', { textContent: t('findLost') }), count, end); end.firstChild.focus();
+  findTold = (m) => { count.textContent = (m.dirs ? t('foldersN', num(m.dirs)) + '. ' : '') + t('foundN', num(m.found)); };
+  let list; try { list = await host.call('vault-find'); } catch { return count.isConnected ? openVault() : undefined; } finally { findTold = () => {}; }
+  if (!count.isConnected) return;   // closed meanwhile
+  vaultTimer = setTimeout(closeDialog, 5 * 60000);
+  const back = el('button', { class: 'plain first', textContent: t('backToVault'), onclick: () => vaultList() });
+  if (!list.length) { dialog('vault finder', chest(false), el('h2', { textContent: t('findLost') }), el('p', { textContent: t('foundNone') }), el('div', { class: 'end' }, back)); return back.focus(); }
+  const boxes = list.map((p) => el('input', { type: 'checkbox', checked: true, value: p })), all = el('input', { type: 'checkbox', checked: true }), note = el('p', { id: 'vaultnote', role: 'status', textContent: t('foundText') });
+  const chosen = () => boxes.filter((b) => b.checked).map((b) => b.value), acts = [];
+  const fresh = () => { const n = chosen().length; all.checked = n === list.length; all.indeterminate = n > 0 && n < list.length; for (const b of acts) b.disabled = !n; };
+  all.onchange = () => { for (const b of boxes) b.checked = all.checked; fresh(); }; for (const b of boxes) b.onchange = fresh;
+  const recover = (show) => async () => {
+    const paths = chosen(); for (const b of [back, all, ...boxes, ...acts]) b.disabled = true; note.textContent = t(show ? 'showing' : 'hiding');
+    const r = await host.call('vault-recover', { paths, show }).catch(() => ({ done: [] })); if (r.recent) cfg.recent = r.recent;
+    if (r.done.length) { visitStale(); if (S.rootPath && !S.scanning) start(S.rootPath); }
+    if (note.isConnected) vaultList(r.done.length < paths.length ? t('recoverFailed', num(paths.length - r.done.length)) : t(show ? 'recoverShown' : 'recovered2', num(r.done.length)));
+  };
+  acts.push(el('button', { class: 'plain', textContent: t('recoverShow'), onclick: recover(true) }), el('button', { class: 'primary', textContent: t('recoverKeep'), onclick: recover(false) }));
+  dialog('vault finder', el('h2', { textContent: t('foundN', num(list.length)) }), note, el('label', { class: 'pickall' }, all, t('pickAll')),
+    el('ul', { class: 'lostlist' }, ...boxes.map((b) => el('li', {}, el('label', { title: b.value }, b, el('span', {}, el('b', { textContent: base(b.value) }), el('small', { textContent: b.value })))))), el('div', { class: 'end' }, back, ...acts)); acts[1].focus();
 }
 const changePassword = (why) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => vaultList());
 // What each folder of the vault holds, for the list. Counted one by one while the vault is open, and forgotten when it closes.
@@ -708,7 +739,7 @@ async function vaultList(note, reopened) {
         : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
       el('div', { class: 'front' }, el('span', {}, t('foldersN', num(now.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(now, 'flip main'))),
     el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : t('vaultHonest')) }),
-    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
+    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', title: t('findLostHelp'), textContent: t('findLost'), onclick: findLost }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
   if (find) sift(); if (asList) { countKept(items); fillKept(); if (counting) sortKept(); } $('#dialog .inside').scrollTop = at;
   const goal = typing && find ? find : refocus(); (goal && !goal.disabled ? goal : $('#dialog .end .primary')).focus({ preventScroll: true });
 }

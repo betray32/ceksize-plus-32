@@ -69,7 +69,7 @@ function windowsLister() {
             const mtime = Math.max(0, Math.floor((u32[w + 7] * HI + u32[w + 6]) / 1e7 - EPOCH));
             const name = String.fromCharCode.apply(null, u16.subarray(n, n + len));
             if (kind === FILE) sink(name, FILE, u32[w + 11] * HI + u32[w + 10], u32[w + 13] * HI + u32[w + 12], mtime);
-            else sink(name, kind, 0, 0, mtime);
+            else sink(name, kind, 0, 0, mtime, (attrs & 6) === 6);   // hidden and system, as the vault leaves a folder
           }
           const next = u32[w];
           if (!next) break;

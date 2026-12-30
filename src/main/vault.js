@@ -59,17 +59,22 @@ export class Vault {
   has(p) { return this.items.some((i) => same(i.path, p)); }
   holds(dir) { return this.items.some((i) => within(dir, i.path) && !gone(i.path)); }
   list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: gone(i.path), findable: !!i.state?.findable, shown: !!i.shown })); }
-  async add(p) {
+  // `found`: it was hidden by an earlier vault whose list was lost, so what it was like before is not known.
+  async add(p, found = false) {
     if (!this.keys) throw new Error('no vault');
     if (this.has(p)) { this.cover([p]); return; }
     const item = { path: p, state: null };
     this.items.push(item); this.leaving.add(item);  // it cannot be taken out until it is all the way in
     try {
       this.save();                                  // written down first: a hidden folder is never forgotten
-      item.state = await this.hider.hide(p);
+      item.state = await this.hider.hide(p); if (found) item.state = { ...item.state, before: 0, rule: item.state.rule === 'failed' ? 'failed' : 'rule' };
     } catch (e) { this.items = this.items.filter((i) => i !== item); try { this.save(); } catch { /* the first error says it */ } throw e; } finally { this.leaving.delete(item); }
     this.save();
   }
+  // Shows a folder that an earlier vault hid, without putting it in this one.
+  async reveal(p) { if (this.has(p)) throw new Error('in the vault'); await this.hider.show(p, UNKNOWN); }
+  // Leaves aside a list that cannot be read, and starts an empty vault.
+  restart() { if (!this.broken) throw new Error('not broken'); fs.renameSync(this.file, `${this.file}.unreadable-${this.now()}`); Object.assign(this, { broken: false, items: [], keys: null, fails: 0, until: 0 }); }
   get shown() { return this.items.filter((i) => i.shown).length; }
   // Lets folders be seen for a while. They stay in the vault, and cover() hides them again. Both return how many failed.
   uncover(paths) {

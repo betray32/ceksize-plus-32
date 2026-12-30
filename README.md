@@ -103,7 +103,9 @@ Right-click a folder and choose *Put in the secret vault*. The padlock at the to
 
 **It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
 
-Nothing inside the folders is changed or moved. If you lose both the password and the recovery code, or before you uninstall the app, you can show a folder yourself:
+Uninstalling the app keeps the vault's list, so installing it again brings everything back. If the list is lost, as after formatting the computer, *Find lost folders* in a new vault looks on every disk for the folders that are still hidden.
+
+Nothing inside the folders is changed or moved. You can also show a folder yourself:
 
 ```sh
 attrib -h -s "C:\path\to\folder"        # Windows
