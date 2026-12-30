@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
 import { Vault, within } from '../src/main/vault.js';
 import * as hider from '../src/main/hide.js';
 import * as dot from '../src/main/dot-hidden.js';
@@ -119,4 +120,21 @@ test('Linux: the .hidden file gets one name, keeps the others, and goes when emp
 });
 test('Linux: the vault leaves out of a scan only the folder with that exact name', { skip: process.platform !== 'linux' }, async (t) => {
   const d = temp(t); fs.mkdirSync(path.join(d, 'Fotos')); fs.mkdirSync(path.join(d, 'fotos')); assert.equal((await scan(d, { omit: [path.join(d, 'Fotos')] }).done).store.dirs[0], 1);
+});
+test('another program keeps downloading into a hidden folder', { skip: !hider.supported }, async (t) => {
+  const dir = temp(t), p = path.join(dir, 'Descargas ñ'), ready = path.join(dir, 'ready'), go = path.join(dir, 'go'); fs.mkdirSync(p);
+  // As download managers do: a partial file kept open while the folder is hidden, then resumed, renamed, moved in and deleted.
+  const program = `const fs = require('fs'), [p, ready, go] = process.argv.slice(1), at = (n) => p + '/' + n;
+    const f = fs.openSync(at('a.part'), 'w'); fs.ftruncateSync(f, 1 << 20); fs.writeSync(f, 'one', 0); fs.writeFileSync(ready, '');
+    const timer = setInterval(() => { if (!fs.existsSync(go)) return; clearInterval(timer);
+      fs.writeSync(f, 'two', 3); fs.closeSync(f); const again = fs.openSync(at('a.part'), 'r+'); fs.writeSync(again, 'end', 6); fs.closeSync(again); fs.renameSync(at('a.part'), at('a.mkv'));
+      fs.mkdirSync(at('new/sub'), { recursive: true }); fs.writeFileSync(at('new/sub/b'), 'x'); fs.appendFileSync(at('new/sub/b'), 'y'); fs.renameSync(ready, at('moved')); fs.writeFileSync(at('gone'), ''); fs.rmSync(at('gone')); }, 20);`;
+  const child = spawn(process.execPath, ['-e', program, p, ready, go], { stdio: 'inherit' }), ended = new Promise((r) => child.on('exit', r)); t.after(() => child.kill());
+  for (let i = 0; i < 400 && !fs.existsSync(ready); i++) await new Promise((r) => setTimeout(r, 25));
+  const state = await hider.hide(p); fs.writeFileSync(go, ''); assert.equal(await ended, 0);
+  assert.deepEqual(fs.readdirSync(p).sort(), ['a.mkv', 'moved', 'new']); assert.equal(fs.readFileSync(path.join(p, 'a.mkv'), 'latin1').slice(0, 9), 'onetwoend'); assert.equal(fs.readFileSync(path.join(p, 'new', 'sub', 'b'), 'utf8'), 'xy');
+  // What was written did not make it visible again.
+  if (process.platform === 'win32') assert.match(execFileSync('attrib.exe', [p], { encoding: 'latin1' }), /S\s*H\s/);
+  if (process.platform === 'linux') assert.equal(dot.list(p, true), true);
+  await hider.show(p, state);
 });
