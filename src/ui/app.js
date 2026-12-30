@@ -735,8 +735,8 @@ async function vaultList(note, reopened) {
   const tab = (name, list) => { const on = list.filter((d) => d.shown).length; return el('button', { class: on ? 'peek' : '', title: on ? t('shownN', num(on)) : '', 'aria-pressed': String(name === vaultDisk), onclick: async () => { if (name === vaultDisk) return; vaultDisk = name; await vaultList(); const i = $('#dialog .inside'), b = $('#dialog .disktabs [aria-pressed=true]'); if (i) i.scrollTop = 0; b?.focus(); b?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }, el('b', { textContent: name ?? t('allDisks') }), ' ', el('span', { textContent: num(list.length) })); };
   const find = many && el('input', { id: 'vaultfind', type: 'search', placeholder: t('findKept'), 'aria-label': t('findKept'), value: vaultFind, spellcheck: false, oninput: (e) => { vaultFind = e.target.value; sift(); } });
   const sift = () => {
-    const q = vaultFind.trim().toLowerCase(); let left = 0;
-    for (const g of document.querySelectorAll('#dialog .disk')) { let n = 0; for (const li of g.querySelectorAll('.tile')) { li.hidden = !!q && !li.title.split('\n')[0].toLowerCase().includes(q); if (!li.hidden) n++; } g.hidden = !n; left += n; }
+    const plain = (s) => s.normalize().toLowerCase(), q = plain(vaultFind.trim()); let left = 0;
+    for (const g of document.querySelectorAll('#dialog .disk')) { let n = 0; for (const li of g.querySelectorAll('.tile')) { li.hidden = !!q && !plain(li.title.split('\n')[0]).includes(q); if (!li.hidden) n++; } g.hidden = !n; left += n; }
     const none = $('#dialog .none'); if (none) none.hidden = left > 0;
   };
   const viewAs = (v, name) => el('button', { title: t(name), 'aria-label': t(name), 'aria-pressed': String((v === 'list') === asList), onclick: async () => { if (cfg.vaultView === v) return; await save({ vaultView: v }); await vaultList(note, true); $(`#dialog .views [aria-pressed=true]`)?.focus(); } }, icon(v));

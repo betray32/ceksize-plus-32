@@ -1,7 +1,7 @@
 {
   "name": "ceksize-plus",
   "productName": "CekSize+",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Fast disk space analyzer for Windows, macOS and Linux",
   "private": true,
   "type": "module",
@@ -16,6 +16,9 @@
     "url": "git+https://github.com/betray32/ceksize-plus-32.git"
   },
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",

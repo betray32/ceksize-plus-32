@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { literal } from './protect.js';
+import { fold } from '../shared/names.js';
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 const derive = promisify(scrypt);
@@ -16,8 +17,8 @@ export const MIN_PASSWORD = 4;
 const digest = async (secret, salt = randomBytes(16)) => ({ salt: salt.toString('base64'), hash: (await derive(secret, salt, 32, COST)).toString('base64') });
 const matches = async (secret, kept) => timingSafeEqual(Buffer.from((await digest(secret, Buffer.from(kept.salt, 'base64'))).hash, 'base64'), Buffer.from(kept.hash, 'base64'));
 const asCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const same = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
-export const within = (dir, p) => same(dir, p) || same(p.slice(0, dir.length + 1), dir.endsWith(path.sep) ? dir + p.slice(dir.length, dir.length + 1) : dir + path.sep);
+const same = (a, b) => fold(a, process.platform) === fold(b, process.platform);
+export const within = (dir, p) => { const d = fold(dir, process.platform), q = fold(p, process.platform); return q === d || q.startsWith(d.endsWith(path.sep) ? d : d + path.sep); };
 
 // True only when the folder is certainly not there. Without permission to look, it may be.
 const gone = (p) => { try { fs.lstatSync(process.platform === 'win32' ? literal(p) : p); return false; } catch (e) { return e.code === 'ENOENT' || e.code === 'ENOTDIR'; } };

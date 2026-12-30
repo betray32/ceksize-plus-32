@@ -38,7 +38,9 @@ export async function findHidden(root, { platform = process.platform, skip = new
 }
 function onMac(root, tell) {
   // Nothing a person keeps is outside /Users on the startup disk. Each Library there is hidden by the system.
-  return new Promise((done) => execFile('/usr/bin/find', ['-x', root === '/' ? '/Users' : root, '-mindepth', '1', '-type', 'd', '-flags', '+hidden', '-prune', '-print0'], { maxBuffer: 64 << 20 }, (_, out) => {
+  // The shell waits next to find and ends it when this process does: when stopped, it gets no chance to do so itself.
+  const watch = 'exec 3<&0; /usr/bin/find "$@" 3<&- & p=$!; (cat <&3; kill $p) >/dev/null 2>&1 & exec 3<&-; wait $p';
+  return new Promise((done) => execFile('/bin/sh', ['-c', watch, 'find', '-x', root === '/' ? '/Users' : root, '-mindepth', '1', '-type', 'd', '-flags', '+hidden', '-prune', '-print0'], { maxBuffer: 64 << 20 }, (_, out) => {
     const found = out.split('\0').filter((p) => p && !/^\/Users\/[^/]+\/Library$/.test(p) && !path.basename(p).startsWith('.')); tell({ dirs: 0, found }); done(found);   // it also reports folders it may not read as an error
   }));
 }

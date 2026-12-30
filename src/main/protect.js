@@ -3,11 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readMounts } from '../engine/mounts.js';
+import { fold } from '../shared/names.js';
 
 export function protectedReason(target, { platform = process.platform, home, env = process.env, mounts = platform === 'linux' ? readMounts().map((m) => m.path) : [] } = {}) {
   const P = platform === 'win32' ? path.win32 : path.posix;
   if (!P.isAbsolute(target)) return 'relative';
-  const norm = (p) => { const r = P.resolve(p); return platform === 'linux' ? r : r.toLowerCase(); };
+  const norm = (p) => fold(P.resolve(p), platform);
   const t = norm(target);
   if (t === norm(P.parse(t).root)) return 'drive';
   // Where other disks appear: deleting one of these would empty the whole disk.

@@ -80,7 +80,7 @@ export function ages(store, dir, { metric = 'alloc', now = Date.now() / 1000 } =
 // "photo", "*.mp4", "*.tar.gz", "*." (no extension), ">500mb", "<2gb" and any combination.
 export function parseQuery(text, step = 1024) {
   const q = { words: [], ext: null, ends: [], min: 0, max: Infinity };
-  for (const t of text.toLowerCase().split(/\s+/).filter(Boolean)) {
+  for (const t of text.normalize().toLowerCase().split(/\s+/).filter(Boolean)) {
     const s = /^([<>])(\d+(?:[.,]\d+)?)(b|kb|mb|gb|tb)?$/.exec(t);
     const e = /^\*\.([^*]*)$/.exec(t);
     if (s) {
@@ -106,7 +106,7 @@ export function search(store, dir, { text, metric = 'alloc', limit = 1000, step 
     const byExt = extOk && extOk[store.ext[i]];
     if (typed && !byExt && !q.ends.length) return;
     if (q.words.length || (typed && !byExt)) {
-      const n = store.name(i).toLowerCase();
+      const n = store.name(i).normalize().toLowerCase();   // an accent may be stored as one character or as two
       if (!q.words.every((x) => n.includes(x)) || (typed && !byExt && !q.ends.some((x) => n.endsWith(x)))) return;
     }
     found++; top.add(i);

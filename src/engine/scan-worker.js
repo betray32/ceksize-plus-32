@@ -2,11 +2,12 @@
 // returns what it found plus the directories it did not get to, so the pool can share them out.
 import { parentPort, workerData } from 'node:worker_threads';
 import { getLister, DIR, LINK } from './listers.js';
+import { fold } from '../shared/names.js';
 
 const counter = new Int32Array(workerData.counter);
 const sep = workerData.sep;
 const skip = new Set(workerData.skip);           // absolute paths, lower case
-const omit = new Set(workerData.omit);
+const omit = new Set(workerData.omit);           // absolute paths, folded
 const exclude = new Set(workerData.exclude);     // names, lower case
 const { list, native } = getLister();
 const encoder = new TextEncoder();
@@ -40,8 +41,8 @@ function extensionId(name) {
 
 let base = '';
 function sink(name, k, s, a, t) {
-  if (exclude.size && exclude.has(name.toLowerCase())) return;
-  if (k === DIR && omit.size && omit.has(process.platform === 'linux' ? base + name : (base + name).toLowerCase())) return;
+  if (exclude.size && exclude.has(name.normalize().toLowerCase())) return;
+  if (k === DIR && omit.size && omit.has(fold(base + name, process.platform))) return;
   if (n === cap) {
     cap *= 2;
     size = grow(size, cap); alloc = grow(alloc, cap); mtime = grow(mtime, cap);

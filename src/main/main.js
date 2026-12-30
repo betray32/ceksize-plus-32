@@ -275,8 +275,8 @@ const language = () => (['en', 'es'].includes(settings.lang) ? settings.lang : a
 // ---------- start ----------
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  let early = null;
-  app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) openFolder(p); else early = p; });
+  const early = [];   // folders asked for before the start: the Finder may hand over several, one by one
+  app.on('open-file', (e, p) => { e.preventDefault(); if (app.isReady()) openFolder(p); else early.push(p); });
   app.on('second-instance', (_, argv, cwd) => openFolder(folderFromArgs(argv, cwd)));
   app.on('will-quit', coverAll);
   app.on('window-all-closed', () => { coverAll(); if (process.platform !== 'darwin') app.quit(); });
@@ -293,7 +293,7 @@ else {
     protocol.handle('ceksize', serve);
     applyMenu();
     app.setAppUserModelId('com.betray32.ceksize');
-    createWindow(early ?? folderFromArgs(process.argv));
+    createWindow(early.shift() ?? folderFromArgs(process.argv)); for (const p of early.splice(0)) createWindow(p);
     setTimeout(() => fileMenu(() => integration.rename(language())).catch((e) => console.error('could not rename the menu entry:', e.message)), 4000);   // after the start
   });
 }

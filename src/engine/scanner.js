@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { Store } from './store.js';
 import { readMounts, elsewhere } from './mounts.js';
+import { fold } from '../shared/names.js';
 
 // Places that would be counted twice or are not real files.
 const SKIP = {
-  darwin: { '/': ['/System/Volumes', '/Volumes', '/dev', '/private/var/vm'] },
+  darwin: { '/': ['/System/Volumes', '/Volumes', '/dev', '/private/var/vm'], '/System': ['/System/Volumes'] },
   linux: { '/': ['/proc', '/sys', '/dev', '/run'] },
 };
 
@@ -19,10 +20,9 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
   const workerData = {
     counter, sep: path.sep,
     skip: [...(SKIP[process.platform]?.[root] ?? []), ...(process.platform === 'linux' && root === '/' ? elsewhere(readMounts()) : [])].map((s) => s.toLowerCase()),
-    omit: omit.map((s) => s.toLowerCase()),
-    exclude: exclude.map((s) => s.trim().toLowerCase()).filter(Boolean),
+    omit: omit.map((s) => fold(s, process.platform)),
+    exclude: exclude.map((s) => s.trim().normalize().toLowerCase()).filter(Boolean),
   };
-  if (process.platform === 'linux') workerData.omit = omit;   // there, a and A are two folders
   const started = performance.now();
   let queue = [0, root], idle = [], busy = 0, timer, finished = false, native = false;
   const workers = [];
