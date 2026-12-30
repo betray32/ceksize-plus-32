@@ -596,21 +596,22 @@ function askPassword(title, text, action, method, next) {
       el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: async (e) => { const b = e.target; await host.call('copy', code); b.textContent = t('copied'); } }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
   });
 }
-async function openVault(pending) {
+// `then`: what to open once the password is right, in place of the vault.
+async function openVault(pending, then = vaultList) {
   const v = await host.call('vault'); if (v.broken) return vaultLost();
-  const go = async () => { if (pending) await hideItems(pending); vaultList(); };
+  const go = async () => { if (pending) await hideItems(pending); then(); };
   if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
     if (!r.ok) { p.select(); return say(r.wait ? t('waitTry', r.wait) : t('wrong')); }
-    if (r.recovery) return changePassword(t('recovered'));
-    vaultList();
+    if (r.recovery) return changePassword(t('recovered'), then);
+    then();
   });
 }
 // The list is there but cannot be read, as after installing Windows again.
 function vaultLost() {
-  const go = el('button', { class: 'primary', textContent: t('startOver'), onclick: async () => { try { await host.call('vault-restart'); openVault(); } catch { closeDialog(); toast(t('vaultBroken')); } } });
+  const go = el('button', { class: 'primary', textContent: t('startOver'), onclick: async () => { try { await host.call('vault-restart'); openVault(null, findLost); } catch { closeDialog(); toast(t('vaultBroken')); } } });
   dialog('vault', chest(false), el('h2', { textContent: t('vault') }), el('p', { textContent: t('vaultBroken') + ' ' + t('startOverText') }), el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }), go)); go.focus();
 }
 // Looks for folders that an earlier vault hid, on every disk, and offers to put them back or to show them.
@@ -639,7 +640,7 @@ async function findLost() {
   dialog('vault finder', el('h2', { textContent: t('foundN', num(list.length)) }), note, el('label', { class: 'pickall' }, all, t('pickAll')),
     el('ul', { class: 'lostlist' }, ...boxes.map((b) => el('li', {}, el('label', { title: b.value }, b, el('span', {}, el('b', { textContent: base(b.value) }), el('small', { textContent: b.value })))))), el('div', { class: 'end' }, back, ...acts)); acts[1].focus();
 }
-const changePassword = (why) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => vaultList());
+const changePassword = (why, then = vaultList) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => then());
 // What each folder of the vault holds, for the list. Counted one by one while the vault is open, and forgotten when it closes.
 const held = new Map(); let toCount = [], counting = false, countRun = 0, vaultSort = 'name', vaultDown = false;
 function forgetSizes() { countRun++; held.clear(); toCount = []; if (counting) ask('stopMeasure'); counting = false; }
@@ -739,7 +740,7 @@ async function vaultList(note, reopened) {
         : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
       el('div', { class: 'front' }, el('span', {}, t('foldersN', num(now.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(now, 'flip main'))),
     el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : t('vaultHonest')) }),
-    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', title: t('findLostHelp'), textContent: t('findLost'), onclick: findLost }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
+    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
   if (find) sift(); if (asList) { countKept(items); fillKept(); if (counting) sortKept(); } $('#dialog .inside').scrollTop = at;
   const goal = typing && find ? find : refocus(); (goal && !goal.disabled ? goal : $('#dialog .end .primary')).focus({ preventScroll: true });
 }
@@ -841,7 +842,8 @@ async function settingsDialog(at) {
       field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), '', el('span', { class: 'unit' }, dup, 'MB'))]],
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
       ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
-      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['tiles', t('tilesView'), icon('tiles')], ['list', t('listView'), icon('list')]]))]],
+      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['tiles', t('tilesView'), icon('tiles')], ['list', t('listView'), icon('list')]])),
+      vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'plain', textContent: t('findGo'), 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }), 'quiet')]],
     ['keys', 'keyboard', t('keys'), keyMap()],
   ];
   const show = (id, focus) => { settingsAt = id; for (const b of document.querySelectorAll('#dialog .rail [role=tab]')) { const on = b.dataset.id === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); } for (const p of document.querySelectorAll('#dialog .panel')) { p.hidden = p.id !== 'set-' + id; if (!p.hidden) p.scrollTop = 0; } };
