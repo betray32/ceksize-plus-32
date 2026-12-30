@@ -294,5 +294,6 @@ else {
     applyMenu();
     app.setAppUserModelId('com.betray32.ceksize');
     createWindow(early ?? folderFromArgs(process.argv));
+    setTimeout(() => fileMenu(() => integration.rename(language())).catch((e) => console.error('could not rename the menu entry:', e.message)), 4000);   // after the start
   });
 }

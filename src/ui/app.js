@@ -241,7 +241,8 @@ function summary() {
   const bar = $('#corebar');
   if (!bar.children.length) bar.append(...CATEGORIES.map((_, i) => el('button', { style: `flex:0 1 0;--c:var(--c${i});background:var(--c${i})` })));
   S.kinds.cats.forEach((c, i) => { const b = bar.children[i]; b.style.flexGrow = c.value / (total || 1); b.hidden = !c.value; b.className = S.only === i ? 'on' : ''; b.ariaLabel = `${t(c.name)} ${percent(c.value / total)}`; b.onclick = () => pick(i); Object.assign(b, tip(c)); });
-  $('#corekey').replaceChildren(...cats.map((c) => el('button', { class: S.only === c.i ? 'on' : '', 'aria-pressed': String(S.only === c.i), onclick: () => pick(c.i) }, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: show(c.value) }))));
+  // The heaviest first: where the names do not all fit, the ones left out weigh the least.
+  $('#corekey').replaceChildren(...cats.toSorted((a, b) => b.value - a.value).map((c) => el('button', { class: S.only === c.i ? 'on' : '', 'aria-pressed': String(S.only === c.i), onclick: () => pick(c.i) }, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: show(c.value) }))));
 }
 
 // ---------- left pane ----------
@@ -467,7 +468,7 @@ async function picked() {
   tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => reveal(d)));
   box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d) })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
 }
-const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(err === 'name' ? t('oddName', d.name) : err); };
+const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(t(err === 'name' ? 'oddName' : 'openFailed', d.name)); };
 const reveal = async (d) => { const [p] = await pathsOf([d]); if (await host.call('reveal', p) === 'name') toast(t('oddName', d.name)); };
 async function preview(d) {
   if (d.dir) return; const [p] = await pathsOf([d]), url = previewUrl(p); let body;
@@ -493,7 +494,7 @@ async function removeNow(permanent) {
   const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
   if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
-  const what = list.length === 1 ? list[0].name : t('items', num(list.length)), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
+  const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
   if (permanent || cfg.confirmTrash) {
     const skip = el('input', { type: 'checkbox' });
     const ok = await new Promise((done) => {
@@ -503,7 +504,7 @@ async function removeNow(permanent) {
       } });
       go.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };   // the Enter that opened the popup, still held
       const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
-      dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
+      dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what()) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
         permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
       (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
@@ -511,8 +512,7 @@ async function removeNow(permanent) {
     if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
   if (token !== S.token) return;
-  S.deleting = true; let res;
-  $('#status').replaceChildren(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('deletingOne', what) }));
+  S.deleting = { what, done: 0, total: 0 }; let res; status();
   visitStale();
   try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
   if (token !== S.token) return;
@@ -520,7 +520,7 @@ async function removeNow(permanent) {
   const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
   for (const d of gone) S.sel.delete(d.id);
   if (Array.isArray(S.dupes)) { const ids = new Set(gone.map((d) => d.id)); S.dupes = S.dupes.map((g) => { const files = g.files.filter((f) => !ids.has(f.id)); return { ...g, files, wasted: g.size * (files.length - 1) }; }).filter((g) => g.files.length > 1); }
-  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what)); S.cursor = -1; status(); refresh(false);
+  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what())); S.cursor = -1; status(); refresh(false);
 }
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
@@ -576,7 +576,7 @@ $('#menu').addEventListener('keydown', (e) => { if (e.key === 'F1' || ((e.ctrlKe
 
 function dialog(cls, ...kids) { const d = $('#dialog'); MENU.hidden = true; if (d.contains(MENU)) document.body.append(MENU); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); speak(); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- vault ----------
@@ -588,11 +588,12 @@ function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); 
 async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
 function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
 const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
+const honest = () => el('p', { class: 'honest' }, icon('hidden'), el('span', { textContent: t('vaultHonest') }));
 function vaultForm(title, text, inputs, action, submit, ...more) {
   const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
   const say = (m) => { bad.textContent = m; art.classList.remove('no'); art.getBoundingClientRect(); art.classList.add('no'); };
   const form = el('form', { onsubmit: async (e) => { e.preventDefault(); if (go.disabled) return; go.disabled = true; try { await submit(say); } catch (x) { say(x.message); } finally { go.disabled = false; } } }, ...inputs, bad, el('div', { class: 'end' }, ...more, el('button', { type: 'button', class: 'plain', textContent: t('cancel'), onclick: closeDialog }), go));
-  dialog('vault', art, el('h2', { textContent: title }), text && el('p', { textContent: text }), form); inputs[0].focus();
+  dialog('vault', art, el('h2', { textContent: title }), text && el('p', { textContent: text }), action === t('create') && honest(), form); inputs[0].focus();
 }
 // Asks for a new password twice, shows the recovery code, then goes on.
 function askPassword(title, text, action, method, next) {
@@ -608,7 +609,7 @@ function askPassword(title, text, action, method, next) {
 async function openVault(pending, then = vaultList) {
   const v = await host.call('vault'); if (v.broken) return vaultLost();
   const go = async () => { if (pending) await hideItems(pending); then(); };
-  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
+  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
@@ -693,7 +694,7 @@ async function vaultList(note, reopened) {
     const b = e.currentTarget, tile = b.closest('.tile'); b.disabled = true; vaultNote(text);
     try {
       const err = await host.call(name, d.path);
-      if (name !== 'vault-remove') vaultNote(err || t('vaultHonest'));
+      if (name !== 'vault-remove') vaultNote(err ? t('openFailed', d.name) : t('vaultHonest'));
       else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err) visitStale(d.path); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
     } catch { if ($('#dialog .safe')) vaultList(t('showFailed', d.name)); }
     b.disabled = false;
@@ -845,7 +846,7 @@ async function settingsDialog(at) {
   const look = (v) => el('span', { class: 'mini ' + v, 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i'));
   const sections = [
     ['look', 'look', t('setLook'), [field(t('theme'), '', pick('theme', 'themes', [['dark', t('dark'), look('dark')], ['light', t('light'), look('light')]]), 'tall'), field(t('defaultView'), '', pick('defaultView', 'arts', VIEWS.map((v) => [v, t(v), viewArt(v)])), 'tall'),
-      field(t('language'), '', pick('lang', 'chips', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']])), check(t('splash'), '', cfg.splash, (c) => save({ splash: c.checked }))]],
+      field(t('language'), '', pick('lang', 'chips', [['auto', t('auto', { es: 'Español', en: 'English' }[languageOf({}, info.locale)])], ['es', 'Español'], ['en', 'English']])), check(t('splash'), '', cfg.splash, (c) => save({ splash: c.checked }))]],
     ['scan', 'scan', t('setScan'), [field(t('units'), '', pick('units', 'chips', [['binary', t('binary')], ['decimal', t('decimal')]])), field(t('threads'), t('threadsHelp'), pick('threads', 'chips', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, String(n)])])),
       field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), '', el('span', { class: 'unit' }, dup, 'MB'))]],
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
@@ -871,6 +872,7 @@ async function exportPng() {
 function status(ms) {
   const s = $('#status'), parts = [], found = $('#seek span');
   if (found && S.root) found.textContent = `${t('filesN', num(S.root.files))}, ${bytes(S.root.alloc)}`;
+  if (S.deleting) { const { what, done, total } = S.deleting; return s.replaceChildren(el('span', { class: 'spin' }, el('i')), el('span', { textContent: total ? t('deleting', num(done), num(total)) : t('deletingOne', what()) })); }
   if (S.rootPath && S.scanning) parts.push(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('scanning') }));
   if (S.rootPath && S.root && (S.scanning || S.focus)) parts.push(S.scanning ? '' : el('span', { textContent: base(S.rootPath) + ':' }), el('span', { textContent: t('filesN', num(S.root.files)) }), el('span', { textContent: t('foldersN', num(S.root.dirs)) }), el('span', { textContent: bytes(S.root.alloc) + (S.scanning ? ' ' + t('live') : '') }));
   if (S.rootPath && !S.scanning && S.ms) parts.push(el('span', { textContent: t('doneIn', (S.ms / 1000).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 })) }));
@@ -892,6 +894,8 @@ function starView() {
 // Another language: a beam of light crosses the window and leaves everything behind it in the new one.
 async function speak() {
   if (languageOf(cfg, info.locale) === document.documentElement.lang) return;
+  if ($('#dialog').open && !$('#dialog').matches('.settings')) return;   // chosen in another window: closing the dialog calls again
+  MENU.hidden = true;
   const beam = el('div', { id: 'beam', 'aria-hidden': 'true' }), plain = calm() || document.hidden;
   const change = async () => {
     const d = $('#dialog'), panel = () => d.querySelector('.panel:not([hidden])'), open = d.matches('.settings[open]'), top = open && panel().scrollTop, chosen = document.activeElement?.name === 'set-lang';
@@ -905,7 +909,10 @@ async function speak() {
   };
   if (plain) return change();
   const turned = document.startViewTransition(change); turned.ready.catch(() => {});   // skipped when another one starts
-  await turned.finished.catch((e) => console.error(e)); beam.remove();
+  // Meanwhile the page gets no clicks. One ends the animation and then lands where it was aimed.
+  let aim = null; const press = (e) => { if (e.button) return; aim = [e.clientX, e.clientY]; turned.skipTransition(); }; addEventListener('mousedown', press, true);
+  await turned.finished.catch((e) => console.error(e)); beam.remove(); removeEventListener('mousedown', press, true);
+  if (aim) document.elementFromPoint(...aim)?.closest('button, label, input')?.click();
 }
 function applyConfig(animate = true) {
   setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
@@ -971,7 +978,7 @@ let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', async (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (!f) return; const p = host.pathOf(f); if (await host.call('is-folder', p)) start(p); else toast(t('scanError', t('notFolder'))); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop()); if (S.rootPath) diagram(false); });
-host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('language', (lang) => { cfg.lang = lang; speak(); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
+host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('language', (lang) => { cfg.lang = lang; speak(); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) { Object.assign(S.deleting, p); status(); } });
 
 info = await host.call('init'); cfg = info.settings; if (!VIEWS.includes(cfg.defaultView)) cfg.defaultView = 'tree'; cfg.view = cfg.defaultView; setup(cfg, info.locale); { const v = await host.call('vault'); vaultOk = v.supported; $('#vault').hidden = !vaultOk; }
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.

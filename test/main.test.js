@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { folderFromArgs, mentions } from '../src/main/args.js';
+import { folderFromArgs, mentions, menuLabel } from '../src/main/args.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import { ambiguous, literal, protectedReason, realPlace } from '../src/main/protect.js';
@@ -15,6 +15,10 @@ test('folder from the command line', () => {
   assert.equal(folderFromArgs(['app', path.join(here, 'nope')], app), null);
   assert.equal(folderFromArgs(['app', import.meta.filename], app), null);
   if (process.platform === 'win32') for (const a of ['C:"', 'C:\\', 'C:']) assert.equal(folderFromArgs(['app', a], app), 'C:\\', a);
+});
+test('the name of the entry in Explorer is read whatever the language of Windows', () => {
+  for (const name of ['(Default)', '(Predeterminado)']) assert.equal(menuLabel(`\r\nHKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\CekSizePlus\r\n    ${name}    REG_SZ    Analizar con CekSize+\r\n\r\n`), 'Analizar con CekSize+');
+  assert.equal(menuLabel(''), '');
 });
 test('the Finder action quotes awkward app paths', () => {
   const w = quickAction('A & B', "/Applications/It's here.app")['document.wflow'];

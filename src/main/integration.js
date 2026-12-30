@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { quickAction, LABELS } from './quick-action.js';
 import { filesScript, serviceMenu, isKde } from './files-script.js';
-import { mentions } from './args.js';
+import { mentions, menuLabel } from './args.js';
 
 const run = promisify(execFile);
 const KEYS = ['Directory', 'Directory\\Background', 'Drive'].map((k) => `HKCU\\Software\\Classes\\${k}\\shell\\CekSizePlus`);
@@ -32,6 +32,12 @@ export async function status() {
   return { supported: false, enabled: false };
 }
 
+// The installer of Windows names the entry in the language of the system. The one chosen in the app wins.
+export async function rename(lang) {
+  if (process.platform !== 'win32' || !(await status()).enabled) return;
+  const { stdout } = await run('reg.exe', ['query', KEYS[0], '/ve']);
+  if (Object.entries(LABELS).some(([l, name]) => l !== lang && name === menuLabel(stdout))) await set(true, lang);
+}
 export async function set(enable, lang) {
   if (process.platform === 'win32') {
     const exe = process.execPath;
