@@ -173,7 +173,7 @@ on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(pa
 on('vault-list', (_, w) => { needOpen(w); return vault.list(); });
 on('vault-add', (paths) => keep(paths.map(guard)));
 on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + OPEN_FOR; return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
-on('vault-remove', async (p, w) => { needOpen(w); await vault.remove(p); });
+on('vault-remove', async (p, w) => { needOpen(w); return vault.remove(p); });
 on('vault-open', (p, w) => { needOpen(w); if (!vault.has(p)) throw new Error('not in the vault'); return shell.openPath(p); });
 on('vault-omit', () => vault.items.map((i) => i.path));
 

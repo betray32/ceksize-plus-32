@@ -58,3 +58,15 @@ test('hiding keeps the content and can be undone; scans leave the folder out', {
   await hider.show(secret, state);
   assert.equal((await scan(dir).done).store.files[0], 2);
 });
+test('a folder that was moved or deleted outside the app', async (t) => {
+  const dir = temp(t), p = path.join(dir, 'in', 'moved'), shown = []; fs.mkdirSync(p, { recursive: true });
+  const v = new Vault({ file: path.join(dir, 'v.json'), hider: { hide: async () => ({}), show: async (x) => { shown.push(x); } } });
+  await v.setPassword('test-only-1'); await v.add(p); assert.ok(v.holds(path.join(dir, 'in')));
+  fs.rmdirSync(p); assert.ok(!v.holds(path.join(dir, 'in')) && v.list()[0].missing);
+  assert.equal(await v.remove(p), false); assert.deepEqual(shown, []);
+});
+test('after ending while hiding, showing still removes the search rule', async (t) => {
+  const dir = temp(t), p = path.join(dir, 'half'), file = path.join(dir, 'v.json'); fs.mkdirSync(p); let state;
+  const v = new Vault({ file, hider: { hide: () => new Promise(() => {}) } }); await v.setPassword('test-only-1'); v.add(p);
+  assert.equal(await new Vault({ file, hider: { show: async (_, s) => { state = s; } } }).remove(p), true); assert.equal(state.rule, 'rule');
+});

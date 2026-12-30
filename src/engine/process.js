@@ -55,7 +55,7 @@ const methods = {
     return { groups, cancelled: signal.cancelled };
   },
   stopDuplicates() { if (dupes) dupes.cancelled = true; },
-  remove({ ids }) { const s = need(); return { removed: ids.filter((i) => s.remove(i)).length, root: totals(s) }; },
+  remove({ ids }) { const s = need(), removed = ids.filter((i) => s.remove(i)).length; if (removed) s.aggregate(); return { removed, root: totals(s) }; },
   async exportCsv({ id, file, filesToo }) {
     const s = at(id), out = fs.createWriteStream(file);
     const failed = once(out, 'error').then(([e]) => { throw e; });

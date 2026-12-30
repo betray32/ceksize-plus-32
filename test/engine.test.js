@@ -121,3 +121,12 @@ test('protected places', () => {
   for (const p of ['/', '/System/Library', '/Users', '/Users/ana', '/Users/ana/Library', '/Applications', '/usr']) assert.ok(mac(p), p);
   for (const p of ['/Users/ana/Movies', '/Applications/Old.app', '/Volumes/USB/x']) assert.equal(mac(p), null, p);
 });
+test('after a removal, the folders above get their kind and date again', async (t) => {
+  const { handle } = await import('../src/engine/process.js');
+  const call = async (method, args) => { const r = await handle({ id: 1, method, args }); assert.ok(!r.error, r.error); return r.result; };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-kind-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'mix')); fs.writeFileSync(path.join(dir, 'mix', 'v.mp4'), Buffer.alloc(200000)); fs.writeFileSync(path.join(dir, 'mix', 'p.jpg'), Buffer.alloc(20000));
+  await call('scan', { root: dir }); const mix = (await call('rows', { id: 0 })).rows[0], video = (await call('rows', { id: mix.id })).rows.find((r) => r.name === 'v.mp4');
+  const { root } = await call('remove', { ids: [video.id] }), after = await call('describe', { id: mix.id });
+  assert.notEqual(after.cat, mix.cat); assert.equal(root.files, 1);
+});

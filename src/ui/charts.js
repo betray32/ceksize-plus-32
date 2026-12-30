@@ -99,7 +99,7 @@ export function treemapChart(d, W, H) {
         ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
         if (id < 0) { ctx.fillStyle = mix(color, css.panel, css.dark ? 0.74 : 0.62); ctx.fill(); ctx.globalAlpha = 1; continue; }
         if (dirs[i]) { ctx.fillStyle = mix(css.panel, css.raised, 0.35 + 0.12 * (b[k + 5] % 3)); ctx.fill(); } else {
-          ctx.fillStyle = mix(color, css.ground, css.dark ? 0.5 : 0.42); ctx.fill();
+          ctx.fillStyle = mix(color, css.ground, css.dark ? 0.5 : st.colorBy === 'age' ? 0.52 : 0.42); ctx.fill();
           if (w > 5 && h > 5) { ctx.fillStyle = color; ctx.fillRect(x, y + h - Math.min(3, h / 3), w, Math.min(3, h / 3)); }
         }
         const sel = st.sel.has(id), hot = i === st.hover;

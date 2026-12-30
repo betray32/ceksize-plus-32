@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { literal } from './protect.js';
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 const derive = promisify(scrypt);
@@ -17,6 +18,11 @@ const matches = async (secret, kept) => timingSafeEqual(Buffer.from((await diges
 const asCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const same = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
 export const within = (dir, p) => same(dir, p) || same(p.slice(0, dir.length + 1), dir.endsWith(path.sep) ? dir + p.slice(dir.length, dir.length + 1) : dir + path.sep);
+
+// True only when the folder is certainly not there. Without permission to look, it may be.
+const gone = (p) => { try { fs.lstatSync(process.platform === 'win32' ? literal(p) : p); return false; } catch (e) { return e.code === 'ENOENT' || e.code === 'ENOTDIR'; } };
+// The app may have ended while hiding a folder. Then a search rule may exist without a record of it.
+const UNKNOWN = { before: 0, rule: 'rule' };
 
 export class Vault {
   // seal and unseal protect the list on disk. hider does the actual hiding: hide(p) => state, show(p, state).
@@ -45,14 +51,14 @@ export class Vault {
     if (!this.keys || typeof secret !== 'string') return { ok: false };
     const left = this.until - this.now();
     if (left > 0) return { ok: false, wait: Math.ceil(left / 1000) };
-    const recovery = !(await matches(secret, this.keys.password)) && await matches(asCode(secret), this.keys.code);
-    if (recovery || await matches(secret, this.keys.password)) { this.fails = 0; return { ok: true, recovery }; }
+    const known = await matches(secret, this.keys.password), recovery = !known && await matches(asCode(secret), this.keys.code);
+    if (known || recovery) { this.fails = 0; return { ok: true, recovery }; }
     if (++this.fails >= TRIES) { this.fails = 0; this.until = this.now() + PAUSE; return { ok: false, wait: PAUSE / 1000 }; }
     return { ok: false };
   }
   has(p) { return this.items.some((i) => same(i.path, p)); }
-  holds(dir) { return this.items.some((i) => within(dir, i.path)); }
-  list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: !fs.existsSync(i.path), findable: !!i.state?.findable })); }
+  holds(dir) { return this.items.some((i) => within(dir, i.path) && !gone(i.path)); }
+  list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: gone(i.path), findable: !!i.state?.findable })); }
   async add(p) {
     if (!this.keys) throw new Error('no vault');
     if (this.has(p)) return;
@@ -61,10 +67,13 @@ export class Vault {
     try { item.state = await this.hider.hide(p); } catch (e) { this.items = this.items.filter((i) => i !== item); this.save(); throw e; }
     this.save();
   }
+  // Returns false if the folder was not there: it leaves the list, but nothing could be shown.
   async remove(p) {
     const item = this.items.find((i) => same(i.path, p));
     if (!item) throw new Error('not in the vault');
-    if (fs.existsSync(item.path)) await this.hider.show(item.path, item.state);
+    const there = !gone(item.path);
+    if (there) await this.hider.show(item.path, item.state ?? UNKNOWN);
     this.items = this.items.filter((i) => i !== item); this.save();
+    return there;
   }
 }

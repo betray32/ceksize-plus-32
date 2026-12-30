@@ -224,7 +224,7 @@ async function lists() {
     if (S.scanning) return message(t('scanning'), true);
     if (!S.dupes) return message(t('dupesText', bytes(cfg.dupMinMb * 1048576), base(S.focusInfo.name)), el('button', { class: 'primary', textContent: t('findDupes'), onclick: findDupes }));
     if (S.dupes === 'busy') return message('', loader(120), el('p', { id: 'dupestage', textContent: t('dupes1') }), el('p', { id: 'dupebar', class: 'meter' }, el('i', { style: 'width:0' })), el('button', { class: 'plain', textContent: t('stop'), onclick: () => ask('stopDuplicates') }));
-    if (!S.dupes.length) return message(t('noDupes'));
+    if (!S.dupes.length) return message(t('noDupes', bytes(cfg.dupMinMb * 1048576)));
     const items = S.dupes.flatMap((g) => [{ group: g }, ...g.files]);
     frame('flat', flatCols(), [el('div', { class: 'bar-row' }, el('span', { textContent: t('wasted', bytes(S.dupes.reduce((a, g) => a + g.wasted, 0))) }), el('button', { class: 'plain', textContent: t('selectCopies'), onclick: () => { S.sel.clear(); for (const g of S.dupes) for (const f of g.files.slice(1)) S.sel.set(f.id, f); selected(); } }))]);
     fill(items);
@@ -454,7 +454,7 @@ function askPassword(title, text, action, method, next) {
     if (a.value.length < 4) return say(t('short')); if (a.value !== b.value) return say(t('differ'));
     const code = await host.call(method, a.value);
     dialog('vault', chest(true), el('h2', { textContent: t('codeTitle') }), el('p', { textContent: t('codeText') }), el('div', { class: 'code', textContent: code }),
-      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: () => host.call('copy', code) }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
+      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: async (e) => { const b = e.target; await host.call('copy', code); b.textContent = t('copied'); } }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
   });
 }
 async function openVault(pending) {
@@ -465,22 +465,25 @@ async function openVault(pending) {
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
     if (!r.ok) { p.select(); return say(r.wait ? t('waitTry', r.wait) : t('wrong')); }
-    if (r.recovery) return changePassword();
+    if (r.recovery) return changePassword(t('recovered'));
     vaultList();
   });
 }
-const changePassword = () => askPassword(t('newPassword'), '', t('savePassword'), 'vault-password', () => vaultList());
+const changePassword = (why) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => vaultList());
 async function vaultList(note) {
   let items; try { items = await host.call('vault-list'); } catch { return openVault(); }
   clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
-  const act = (name, d, text) => async (e) => { e.target.disabled = true; vaultNote(text); try { const err = await host.call(name, d.path); if (err) vaultNote(err); else if (name === 'vault-remove') { vaultList(t('takenOut', d.name)); if (S.rootPath && !S.scanning) start(S.rootPath); } else vaultNote(''); } catch { vaultList(t('keepFailed', 1)); } e.target.disabled = false; };
+  const act = (name, d, text) => async (e) => { e.target.disabled = true; vaultNote(text); try { const err = await host.call(name, d.path); if (name === 'vault-remove') { vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); } else vaultNote(err || t('vaultHonest')); } catch { vaultList(t('showFailed', d.name)); } e.target.disabled = false; };
+  // The app would lose track of a folder that is still hidden somewhere, so this takes a second click.
+  const forget = (d) => (e) => { if (e.target.dataset.sure) return act('vault-remove', d, '')(e); e.target.dataset.sure = 1; e.target.textContent = t('offListSure'); vaultNote(t('offListWarn')); };
   const again = $('#dialog .chest.open');
   dialog('vault', chest(true), el('h2', { textContent: t('vault') }),
     items.length ? el('div', { class: 'kept' }, ...items.map((d) => el('div', { title: d.path }, el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findable') : d.path })),
-      ...(d.missing ? [] : [el('button', { class: 'plain', textContent: t('open'), onclick: act('vault-open', d, '') }), el('button', { class: 'plain', textContent: t('scanIt'), onclick: () => { closeDialog(); start(d.path); } })]), el('button', { class: 'plain', textContent: t('takeOut'), onclick: act('vault-remove', d, t('showing')) })))) : el('p', { textContent: t('vaultEmpty') }),
+      ...(d.missing ? [] : [el('button', { class: 'plain', textContent: t('open'), onclick: act('vault-open', d, '') }), el('button', { class: 'plain', textContent: t('scanIt'), onclick: () => { closeDialog(); start(d.path); } })]), el('button', { class: 'plain', textContent: t(d.missing ? 'offListDo' : 'takeOut'), onclick: d.missing ? forget(d) : act('vault-remove', d, t('showing')) })))) : el('p', { textContent: t('vaultEmpty') }),
     el('p', { id: 'vaultnote', role: 'status', textContent: note ?? t('vaultHonest') }),
-    el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('newPassword'), onclick: changePassword }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); } })));
+    el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); } })));
   if (again) $('#dialog .chest').classList.add('still');
+  $('#dialog .end .primary').focus();
 }
 const vaultNote = (text) => { const n = $('#vaultnote'); if (n) n.textContent = text; };
 async function keepItems(list) { const v = await host.call('vault'); if (!v.exists || v.broken) return openVault(list); hideItems(list); }
