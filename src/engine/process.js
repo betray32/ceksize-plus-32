@@ -18,11 +18,11 @@ const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v
 
 const methods = {
   volumes,
-  async scan({ root, threads, exclude }) {
+  async scan({ root, threads, exclude, omit }) {
     running?.cancel();
     if (dupes) dupes.cancelled = true;
     if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
-    const job = scan(root, { threads, exclude, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
+    const job = scan(root, { threads, exclude, omit, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
     running = job; store = job.store;
     const r = await job.done;
     if (running === job) { running = null; store = r.store; }

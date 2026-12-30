@@ -1,10 +1,12 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, protocol, shell, utilityProcess, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, protocol, safeStorage, shell, utilityProcess, Menu } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { protectedReason, ambiguous, literal } from './protect.js';
 import { folderFromArgs as parseArgs } from './args.js';
+import { Vault, within } from './vault.js';
+import * as hider from './hide.js';
 import * as integration from './integration.js';
 
 const here = import.meta.dirname;
@@ -120,7 +122,7 @@ on('settings', (patch) => { saveSettings(patch); return settings; });
 on('scanned', (root, w) => {
   try { if (!fs.statSync(root).isDirectory()) return null; } catch { return null; }
   w.root = path.resolve(root); w.folder = root; w.win.setTitle(`${path.basename(root) || root} - CekSize+`);
-  saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
+  if (!vault.items.some((i) => within(i.path, w.root))) saveSettings({ recent: [root, ...settings.recent.filter((r) => r !== root)].slice(0, 6) });
   return settings.recent;
 });
 on('home', (_, w) => { w.root = w.folder = null; w.win.setTitle('CekSize+'); });
@@ -129,14 +131,14 @@ on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
 on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
-on('protected', ({ paths, permanent }) => paths.map((p) => protectedReason(p, { home: app.getPath('home') }) ?? (!permanent && ambiguous(p) ? 'name' : null)));
+on('protected', ({ paths, permanent }) => paths.map((p) => protectedReason(p, { home: app.getPath('home') }) ?? (vault.holds(p) ? 'vault' : !permanent && ambiguous(p) ? 'name' : null)));
 on('delete', async ({ paths, permanent }, w) => {
   const out = [];
   for (const raw of paths) {
     try {
       let p = guard(raw);
       const reason = protectedReason(p, { home: app.getPath('home') });
-      if (reason) throw new Error('protected');
+      if (reason || vault.holds(p)) throw new Error('protected');
       if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
       if (permanent) await fs.promises.rm(p, { recursive: true, maxRetries: 2 });
       else await shell.trashItem(p);
@@ -146,6 +148,35 @@ on('delete', async ({ paths, permanent }, w) => {
   }
   return out;
 });
+// ---------- vault ----------
+// Open only for the window that gave the password, and only for a few minutes without use.
+let vault;
+const OPEN_FOR = 5 * 60_000;
+const needOpen = (w) => { if (!(w.vaultUntil > Date.now())) throw new Error('locked'); w.vaultUntil = Date.now() + OPEN_FOR; };
+async function keep(paths) {
+  const added = [];
+  for (const p of paths) {
+    try {
+      const s = fs.lstatSync(p);
+      if (!s.isDirectory() || protectedReason(p, { home: app.getPath('home') })) throw new Error('protected');
+      await vault.add(p); added.push(p);
+    } catch (e) { console.error('could not hide a folder:', e.message); }   // the page sees that it is not in the answer
+  }
+  if (added.length) saveSettings({ recent: settings.recent.filter((r) => !added.some((p) => within(p, path.resolve(r)))) });
+  return { added, recent: settings.recent };
+}
+on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken }));
+on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
+on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) w.vaultUntil = Date.now() + OPEN_FOR; return r; });
+on('vault-lock', (_, w) => { w.vaultUntil = 0; });
+on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(password); });
+on('vault-list', (_, w) => { needOpen(w); return vault.list(); });
+on('vault-add', (paths) => keep(paths.map(guard)));
+on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + OPEN_FOR; return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
+on('vault-remove', async (p, w) => { needOpen(w); await vault.remove(p); });
+on('vault-open', (p, w) => { needOpen(w); if (!vault.has(p)) throw new Error('not in the vault'); return shell.openPath(p); });
+on('vault-omit', () => vault.items.map((i) => i.path));
+
 on('save-as', async ({ name, ext }, w) => (await dialog.showSaveDialog(w.win, { defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })).filePath || null);
 on('save-png', async ({ name, bytes }, w) => {
   const { filePath } = await dialog.showSaveDialog(w.win, { defaultPath: path.join(app.getPath('pictures'), `${name}.png`), filters: [{ name: 'PNG', extensions: ['png'] }] });
@@ -180,6 +211,10 @@ else {
   nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme(); });
   app.whenReady().then(() => {
     loadSettings();
+    // On Windows the list is also encrypted for this user account, so opening the file does not reveal it.
+    const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable();
+    vault = new Vault({ file: path.join(app.getPath('userData'), 'vault.json'), hider,
+      ...(sealed && { seal: (s) => safeStorage.encryptString(s).toString('base64'), unseal: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }) });
     nativeTheme.themeSource = settings.theme;
     protocol.handle('ceksize', serve);
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);

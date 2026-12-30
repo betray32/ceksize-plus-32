@@ -22,3 +22,28 @@ export function loader(size = 150) {
   svg.append(lines, sparks, ends);
   return svg;
 }
+
+// The same tree being searched: a magnifying glass goes from folder to folder. What is under the lens is drawn
+// larger and lit. The lens and the enlarged tree inside it follow the same route (see "seek" in style.css).
+let lenses = 0;
+export function seeker(size = 150) {
+  const svg = loader(size), id = 'lens' + ++lenses;
+  svg.classList.add('seeker');
+  const clip = make('clipPath', { id }); clip.append(make('circle', { r: 31 }));
+  const glass = make('g', { class: 'glass' }), view = make('g', { 'clip-path': `url(#${id})` }), big = make('g', { class: 'big' });
+  for (const [d, , x, y, s, folder] of BRANCHES) {
+    const h = s * .78, l = x - s / 2, t = y - h / 2;
+    big.append(make('path', { d, class: 'live' }), make('path', { class: 'found', d: folder ? `M${l} ${t}h${s * .4}l${s * .12} ${s * .13}H${l + s}v${h - s * .13}H${l}z` : `M${l} ${t}h${s}v${s}h${-s}z` }));
+  }
+  view.append(make('circle', { r: 31, class: 'pane' }), big);
+  glass.append(make('path', { d: 'M24 24L46 46', class: 'grip' }), view, make('circle', { r: 31, class: 'rim' }), make('path', { d: 'M-20 -9A22 22 0 0 1 -7 -21', class: 'shine' }));
+  svg.append(clip, glass);
+  return svg;
+}
+
+// The vault: a folder with a padlock on it. Adding the class "open" lifts the shackle.
+export function chest(open) {
+  const svg = make('svg', { viewBox: '0 0 120 100', width: 132, height: 110, class: 'chest' + (open ? ' open' : ''), 'aria-hidden': 'true' });
+  svg.append(make('path', { class: 'body', d: 'M10 18a7 7 0 0 1 7-7h26l10 11h50a7 7 0 0 1 7 7v55a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7z' }), make('path', { class: 'shackle', d: 'M49 54V44a11 11 0 0 1 22 0v10' }), make('rect', { class: 'lock', x: 42, y: 52, width: 36, height: 27, rx: 6 }), make('path', { class: 'hole', d: 'M60 62v7' }));
+  return svg;
+}

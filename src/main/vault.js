@@ -1,0 +1,70 @@
+// The vault: a list of folders hidden from the file manager, behind a password.
+// It hides, it does not encrypt. Folders stay where they are and nothing inside them is touched, so
+// losing this file, the password or the app never loses data.
+import fs from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
+
+const derive = promisify(scrypt);
+const COST = { N: 1 << 15, r: 8, p: 1, maxmem: 64 << 20 };
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const TRIES = 5, PAUSE = 30_000;
+export const MIN_PASSWORD = 4;
+
+const digest = async (secret, salt = randomBytes(16)) => ({ salt: salt.toString('base64'), hash: (await derive(secret, salt, 32, COST)).toString('base64') });
+const matches = async (secret, kept) => timingSafeEqual(Buffer.from((await digest(secret, Buffer.from(kept.salt, 'base64'))).hash, 'base64'), Buffer.from(kept.hash, 'base64'));
+const asCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const same = (a, b) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+export const within = (dir, p) => same(dir, p) || same(p.slice(0, dir.length + 1), dir.endsWith(path.sep) ? dir + p.slice(dir.length, dir.length + 1) : dir + path.sep);
+
+export class Vault {
+  // seal and unseal protect the list on disk. hider does the actual hiding: hide(p) => state, show(p, state).
+  constructor({ file, hider, seal = (s) => s, unseal = (s) => s, now = Date.now }) {
+    Object.assign(this, { file, hider, seal, unseal, now, fails: 0, until: 0, items: [], keys: null, broken: false });
+    let raw = null;
+    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { this.broken = e.code !== 'ENOENT'; }
+    if (raw !== null) try { const d = JSON.parse(raw); this.items = JSON.parse(unseal(d.items)); this.keys = d.keys; } catch { this.broken = true; }
+  }
+  get exists() { return !!this.keys; }
+  save() {
+    if (this.broken) throw new Error('vault unreadable');   // never write over a list we could not read
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file + '.new', JSON.stringify({ version: 1, keys: this.keys, items: this.seal(JSON.stringify(this.items)) }), { mode: 0o600 });
+    fs.renameSync(this.file + '.new', this.file);
+  }
+  // Sets the password and returns a new recovery code. The code is shown once and only its digest is kept.
+  async setPassword(password) {
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw new Error('short');
+    const code = Array.from({ length: 16 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+    this.keys = { password: await digest(password), code: await digest(code) };
+    this.save();
+    return code.match(/.{4}/g).join('-');
+  }
+  async unlock(secret) {
+    if (!this.keys || typeof secret !== 'string') return { ok: false };
+    const left = this.until - this.now();
+    if (left > 0) return { ok: false, wait: Math.ceil(left / 1000) };
+    const recovery = !(await matches(secret, this.keys.password)) && await matches(asCode(secret), this.keys.code);
+    if (recovery || await matches(secret, this.keys.password)) { this.fails = 0; return { ok: true, recovery }; }
+    if (++this.fails >= TRIES) { this.fails = 0; this.until = this.now() + PAUSE; return { ok: false, wait: PAUSE / 1000 }; }
+    return { ok: false };
+  }
+  has(p) { return this.items.some((i) => same(i.path, p)); }
+  holds(dir) { return this.items.some((i) => within(dir, i.path)); }
+  list() { return this.items.map((i) => ({ path: i.path, name: path.basename(i.path), missing: !fs.existsSync(i.path), findable: !!i.state?.findable })); }
+  async add(p) {
+    if (!this.keys) throw new Error('no vault');
+    if (this.has(p)) return;
+    const item = { path: p, state: null };
+    this.items.push(item); this.save();             // written down first: a hidden folder is never forgotten
+    try { item.state = await this.hider.hide(p); } catch (e) { this.items = this.items.filter((i) => i !== item); this.save(); throw e; }
+    this.save();
+  }
+  async remove(p) {
+    const item = this.items.find((i) => same(i.path, p));
+    if (!item) throw new Error('not in the vault');
+    if (fs.existsSync(item.path)) await this.hider.show(item.path, item.state);
+    this.items = this.items.filter((i) => i !== item); this.save();
+  }
+}

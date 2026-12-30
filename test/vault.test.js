@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Vault, within } from '../src/main/vault.js';
+import * as hider from '../src/main/hide.js';
+import { scan } from '../src/engine/scanner.js';
+
+const temp = (t) => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-vault-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const fake = () => ({ log: [], async hide(p) { this.log.push('hide ' + path.basename(p)); return { before: 0 }; }, async show(p) { this.log.push('show ' + path.basename(p)); } });
+
+test('password, recovery code and pause after wrong tries', async (t) => {
+  const file = path.join(temp(t), 'vault.json'); let clock = 1e6;
+  const v = new Vault({ file, hider: fake(), now: () => clock });
+  assert.equal(v.exists, false);
+  await assert.rejects(v.setPassword('abc'), /short/);
+  const code = await v.setPassword('test-only-1');
+  assert.match(code, /^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$/);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('test-only-1') && !fs.readFileSync(file, 'utf8').includes(code));
+  assert.deepEqual(await v.unlock('test-only-1'), { ok: true, recovery: false });
+  assert.deepEqual(await v.unlock(code.toLowerCase().replaceAll('-', ' ')), { ok: true, recovery: true });
+  for (let i = 0; i < 4; i++) assert.deepEqual(await v.unlock('nope'), { ok: false });
+  assert.equal((await v.unlock('nope')).wait, 30);
+  assert.equal((await v.unlock('test-only-1')).ok, false, 'waiting');
+  clock += 31_000;
+  assert.equal((await v.unlock('test-only-1')).ok, true);
+});
+test('the list survives a restart, and is never overwritten when unreadable', async (t) => {
+  const dir = temp(t), file = path.join(dir, 'vault.json'), h = fake(); fs.mkdirSync(path.join(dir, 'secret'));
+  const v = new Vault({ file, hider: h }); await v.setPassword('test-only-1'); await v.add(path.join(dir, 'secret')); await v.add(path.join(dir, 'secret'));
+  const again = new Vault({ file, hider: h });
+  assert.deepEqual(again.list().map((i) => i.name), ['secret']);
+  assert.ok(again.holds(dir) && !again.holds(path.join(dir, 'secre')));
+  await again.remove(path.join(dir, 'secret'));
+  assert.deepEqual(h.log, ['hide secret', 'show secret']);
+  fs.writeFileSync(file, '{ damaged');
+  const bad = new Vault({ file, hider: h });
+  assert.ok(bad.broken); await assert.rejects(bad.setPassword('test-only-1'), /unreadable/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ damaged');
+});
+test('a folder that cannot be hidden is not listed', async (t) => {
+  const v = new Vault({ file: path.join(temp(t), 'v.json'), hider: { hide: async () => { throw new Error('denied'); } } });
+  await v.setPassword('test-only-1'); await assert.rejects(v.add('/x'), /denied/); assert.equal(v.items.length, 0);
+});
+test('within', () => {
+  const s = path.sep, r = path.parse(process.cwd()).root;
+  assert.ok(within(r, r + 'a') && within(r + 'a', r + 'a') && within(r + 'a', r + 'a' + s + 'b'));
+  assert.ok(!within(r + 'a', r + 'ab') && !within(r + 'a' + s + 'b', r + 'a'));
+});
+test('hiding keeps the content and can be undone; scans leave the folder out', { skip: !hider.supported }, async (t) => {
+  const dir = temp(t), secret = path.join(dir, 'secret'); fs.mkdirSync(secret); fs.writeFileSync(path.join(secret, 'a.txt'), 'hello'); fs.writeFileSync(path.join(dir, 'b.txt'), 'x');
+  const state = await hider.hide(secret);
+  assert.equal(fs.readFileSync(path.join(secret, 'a.txt'), 'utf8'), 'hello');
+  await assert.rejects(hider.hide(path.join(dir, 'missing')));
+  const { store } = await scan(dir, { omit: [secret] }).done;
+  assert.deepEqual([store.files[0], store.dirs[0]], [1, 0]);
+  await hider.show(secret, state);
+  assert.equal((await scan(dir).done).store.files[0], 2);
+});

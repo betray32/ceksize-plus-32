@@ -1,0 +1,65 @@
+// Hides one folder from the file manager and from the system's search, and undoes it.
+//   Windows: the hidden and system attributes, which Explorer leaves out even with "Hidden items" on,
+//            plus a rule for Windows Search, which otherwise still finds the files inside. No administrator needed.
+//   macOS:   the hidden flag. Spotlight may still find what is inside.
+import { createRequire } from 'node:module';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { literal } from './protect.js';
+
+const run = promisify(execFile), require = createRequire(import.meta.url);
+export const supported = ['win32', 'darwin'].includes(process.platform);
+
+const HIDDEN = 2, SYSTEM = 4, SETTABLE = 0x31a7, NORMAL = 0x80, NONE = 0xffffffff;
+let api;
+function win() {
+  if (api) return api;
+  const k = require('koffi').load('kernel32.dll');
+  return api = { get: k.func('uint32_t __stdcall GetFileAttributesW(str16 name)'), set: k.func('int __stdcall SetFileAttributesW(str16 name, uint32_t attrs)') };
+}
+function mark(p, on) {
+  const { get, set } = win(), name = literal(p), before = get(name);
+  if (before === NONE) throw new Error('unreachable');
+  const after = (before & SETTABLE & ~(HIDDEN | SYSTEM)) | on;
+  if (!set(name, after || NORMAL) || (get(name) & (HIDDEN | SYSTEM)) !== on) throw new Error('denied');
+  return before & (HIDDEN | SYSTEM);
+}
+
+// Windows Search has no command line, only COM interfaces. The path travels in the environment, so it is never parsed as code.
+const SEARCH = `
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF69"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IManager { ${skip(7)} ICatalog GetCatalog([MarshalAs(UnmanagedType.LPWStr)] string n); }
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF50"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface ICatalog { ${skip(25)} IScope GetCrawlScopeManager(); }
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF55"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IScope { ${skip(5)} void AddUserScopeRule([MarshalAs(UnmanagedType.LPWStr)] string u, int include, int children, uint follow); void RemoveScopeRule([MarshalAs(UnmanagedType.LPWStr)] string u); ${skip(3, 5)} int IncludedInCrawlScope([MarshalAs(UnmanagedType.LPWStr)] string u); ${skip(2, 8)} void SaveAll(); }
+public static class Search {
+  public static string Run(bool leaveOut, string u) {
+    var s = ((IManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("7D096C5F-AC08-4F1F-BEB7-5C22C517CE39")))).GetCatalog("SystemIndex").GetCrawlScopeManager();
+    if (leaveOut && s.IncludedInCrawlScope(u) == 0) return "already";
+    if (leaveOut) s.AddUserScopeRule(u, 0, 1, 0); else s.RemoveScopeRule(u);
+    s.SaveAll();
+    return leaveOut ? (s.IncludedInCrawlScope(u) == 0 ? "rule" : "failed") : "removed";
+  }
+}
+'@
+[Search]::Run($env:CEK_OUT -eq '1', 'file:///' + $env:CEK_DIR + '\\')
+`;
+function skip(n, from = 0) { return Array.from({ length: n }, (_, i) => `void m${from + i}();`).join(' '); }
+async function search(p, out) {
+  try {
+    const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SEARCH], { env: { ...process.env, CEK_DIR: p, CEK_OUT: out ? '1' : '0' }, windowsHide: true, timeout: 20_000 });
+    return stdout.trim();
+  } catch { return 'failed'; }
+}
+
+export async function hide(p) {
+  if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', 'hidden', p]); return { findable: true }; }
+  const before = mark(p, HIDDEN | SYSTEM), rule = await search(p, true);
+  return { before, rule, findable: rule === 'failed' };
+}
+export async function show(p, state) {
+  if (process.platform === 'darwin') { await run('/usr/bin/chflags', ['-h', 'nohidden', p]); return; }
+  mark(p, state?.before ?? 0);
+  if (state?.rule === 'rule') await search(p, false);
+}

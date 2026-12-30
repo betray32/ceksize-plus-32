@@ -158,6 +158,28 @@ dialog[open] { animation: pop .22s cubic-bezier(.2, .9, .3, 1.1) both; } dialog[
 .loader .end { fill: var(--raised); stroke: var(--line); stroke-width: 2.4; animation: lit 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes spark { 0% { stroke-dashoffset: .34; } 45%, 100% { stroke-dashoffset: -1; } }
 @keyframes lit { 0%, 30% { fill: var(--raised); stroke: var(--line); transform: none; } 40% { fill: var(--accent); stroke: var(--accent); transform: scale(1.14); filter: drop-shadow(0 0 7px var(--glow)); } 100% { fill: var(--raised); stroke: var(--line); transform: none; } }
+/* The magnifying glass. Both routes share their stops and their easing, so the enlarged tree stays in register with the small one. */
+.seeker .spark { opacity: .35; }
+.glass { transform: translate(64px, 58px); animation: seek 3.8s cubic-bezier(.5, 0, .3, 1) infinite; filter: drop-shadow(0 6px 10px #0006); }
+.big { transform: scale(1.25) translate(-64px, -58px); animation: seek-in 3.8s cubic-bezier(.5, 0, .3, 1) infinite; }
+.glass .pane { fill: var(--panel); } .glass .rim { fill: none; stroke: var(--accent); stroke-width: 5; filter: drop-shadow(0 0 6px var(--glow)); }
+.loader .grip { stroke: var(--accent); stroke-width: 9; stroke-linecap: round; } .loader .shine { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; opacity: .6; }
+.loader .live { stroke: var(--accent); stroke-width: 2.6; } .loader .found { fill: #0a63ff; stroke: var(--accent); stroke-width: 1.8; }
+@keyframes seek { 0%, 100% { transform: translate(64px, 58px); } 18% { transform: translate(100px, 40px); } 36% { transform: translate(136px, 58px); } 54% { transform: translate(168px, 88px); } 70% { transform: translate(104px, 112px); } 86% { transform: translate(34px, 88px); } }
+@keyframes seek-in { 0%, 100% { transform: scale(1.25) translate(-64px, -58px); } 18% { transform: scale(1.25) translate(-100px, -40px); } 36% { transform: scale(1.25) translate(-136px, -58px); } 54% { transform: scale(1.25) translate(-168px, -88px); } 70% { transform: scale(1.25) translate(-104px, -112px); } 86% { transform: scale(1.25) translate(-34px, -88px); } }
+#seek { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; background: var(--ground); -webkit-app-region: no-drag; animation: fade .2s both; }
+#seek strong { margin-top: 14px; font-size: 28px; font-weight: 740; font-stretch: 116%; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #seek > span { color: var(--ink2); font-size: 15px; min-height: 21px; }
+#seek .seeker { animation: pop .5s both; }
+#seek.out { opacity: 0; scale: 1.05; transition: opacity .4s, scale .4s; pointer-events: none; animation: none; }
+/* vault */
+.chest { display: block; margin: 4px auto 14px; overflow: visible; } .chest .body { fill: #0a4fe0; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; filter: drop-shadow(0 0 12px var(--glow)); }
+.chest .shackle { fill: none; stroke: #eaf6ff; stroke-width: 5; stroke-linecap: round; transform-box: fill-box; transform-origin: 100% 100%; } .chest .lock { fill: #eaf6ff; } .chest .hole { stroke: #0a4fe0; stroke-width: 5; stroke-linecap: round; }
+.chest.open .shackle { transform: translateY(-7px) rotate(24deg); animation: unlock .55s cubic-bezier(.3, 0, .2, 1.4) both; } @keyframes unlock { from { transform: none; } 45% { transform: translateY(-7px); } }
+.chest.still .shackle { animation: none; } .chest.no { animation: no .34s; } @keyframes no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+dialog.vault h2, dialog.vault > p, dialog.vault .code { text-align: center; text-wrap: balance; } dialog.vault .field { display: block; width: 100%; padding: 10px 12px; margin-top: 8px; } dialog.vault .bad { color: var(--danger); min-height: 19px; margin: 8px 0 0; text-align: center; }
+.code { font: 650 21px/1.3 Consolas, Menlo, monospace; letter-spacing: .06em; padding: 14px; margin: 10px 0; border-radius: 10px; background: var(--ground); user-select: text; }
+dialog.vault { width: min(580px, 92vw); }
+.kept { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 260px; overflow: auto; margin: 12px 0; } .kept > div { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border-radius: 9px; background: var(--ground); } .kept .what { flex: 1; min-width: 0; } .kept b, .kept .what span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kept .what span { color: var(--ink2); font-size: 12px; } .kept .plain { color: var(--accent); }
 /* The delay keeps quick answers from flashing a loader. */
 .wait { display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; animation: fade .3s .14s both; }
 .wait strong { font-size: 22px; font-weight: 720; font-stretch: 112%; } .wait span { color: var(--ink2); }

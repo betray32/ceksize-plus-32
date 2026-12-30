@@ -2,7 +2,7 @@ import { CATEGORIES } from '/shared/categories.js';
 import { t, num, bytes, percent, date, setup } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
-import { loader } from './loader.js';
+import { loader, seeker, chest } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
 const host = window.host;
@@ -13,7 +13,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const PATHS = {
-  up: 'M12 19V5M6 11l6-6 6 6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
+  up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
@@ -50,8 +50,16 @@ const save = async (patch) => { Object.assign(cfg, patch); await host.call('sett
 const waitBox = (text, size) => el('div', { class: 'wait', role: 'status' }, loader(size), el('span', { textContent: text }));
 function busy(big, small = '') {
   const b = $('#busy'); b.hidden = big === null; if (big === null) return;
-  if (!b.children.length) b.append(loader(190), el('strong'), el('span'));
+  if (!b.children.length) b.append(seeker(220), el('strong'), el('span'));
   b.children[1].textContent = big; b.children[2].textContent = small;
+}
+// A folder opened from the file manager starts with the magnifying glass going through it. The scan runs underneath
+// and is never held back; any click or key skips the picture.
+function lookInside(folder) {
+  $('#seek')?.remove(); if (!cfg.splash || calm()) return;
+  const box = el('div', { id: 'seek', role: 'status' }, seeker(300), el('strong', { textContent: t('looking', base(folder)) }), el('span'));
+  const end = () => { if (box.classList.contains('out')) return; box.classList.add('out'); setTimeout(() => box.remove(), 420); removeEventListener('keydown', end); };
+  document.body.append(box); box.onmousedown = end; addEventListener('keydown', end); setTimeout(end, 2000);
 }
 // Show the loader over the diagram only if the answer takes long enough to notice.
 async function patiently(promise) { const timer = setTimeout(() => { if (!S.scanning) { $('#busy').className = 'wait'; busy(t('loading')); } }, 180); try { return await promise; } finally { clearTimeout(timer); if (!S.scanning) busy(null); } }
@@ -77,7 +85,7 @@ async function start(root) {
   try {
     const recent = await host.call('scanned', root); if (!recent) throw new Error(t('notFolder')); cfg.recent = recent;
     if (token !== S.token) return;
-    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude });
+    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit: await host.call('vault-omit') });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
     busy(null); notice(); controls(); status(); await refresh(true);
@@ -387,7 +395,7 @@ async function removeItems(permanent) {
   const nested = (p) => { for (let i = p.lastIndexOf(sep); i > 0; i = p.lastIndexOf(sep, i - 1)) if (all.has(p.slice(0, i))) return true; return false; };
   const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
-  if (blocked >= 0) return toast(t(why[blocked] === 'name' ? 'oddName' : 'protected', list[blocked].name));
+  if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
   const what = list.length === 1 ? list[0].name : t('items', num(list.length)), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
   if (permanent || cfg.confirmTrash) {
     const skip = el('input', { type: 'checkbox' });
@@ -414,7 +422,7 @@ function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
   openMenu(e, [
     ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)]] : []),
-    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], ...(vaultOk && !S.scanning && list.every((x) => x.dir && x.id > 0) ? [['vault', t('keep'), () => keepItems(list)]] : []), null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
 }
 function openMenu(e, items) {
   const m = $('#menu'); tooltip();
@@ -426,8 +434,64 @@ $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySe
 
 function dialog(cls, ...kids) { const d = $('#dialog'); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if (!$('#dialog').open) $('#dialog').replaceChildren(); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; $('#dialog').replaceChildren(); clearTimeout(vaultTimer); if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
+
+// ---------- vault ----------
+// Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
+let vaultOk = false, vaultTimer;
+const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
+function vaultForm(title, text, inputs, action, submit, ...more) {
+  const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
+  const say = (m) => { bad.textContent = m; art.classList.remove('no'); art.getBoundingClientRect(); art.classList.add('no'); };
+  const form = el('form', { onsubmit: async (e) => { e.preventDefault(); if (go.disabled) return; go.disabled = true; try { await submit(say); } catch (x) { say(x.message); } finally { go.disabled = false; } } }, ...inputs, bad, el('div', { class: 'end' }, ...more, el('button', { type: 'button', class: 'plain', textContent: t('cancel'), onclick: closeDialog }), go));
+  dialog('vault', art, el('h2', { textContent: title }), text && el('p', { textContent: text }), form); inputs[0].focus();
+}
+// Asks for a new password twice, shows the recovery code, then goes on.
+function askPassword(title, text, action, method, next) {
+  const a = field(t('password')), b = field(t('passwordAgain'));
+  vaultForm(title, text, [a, b], action, async (say) => {
+    if (a.value.length < 4) return say(t('short')); if (a.value !== b.value) return say(t('differ'));
+    const code = await host.call(method, a.value);
+    dialog('vault', chest(true), el('h2', { textContent: t('codeTitle') }), el('p', { textContent: t('codeText') }), el('div', { class: 'code', textContent: code }),
+      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: () => host.call('copy', code) }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
+  });
+}
+async function openVault(pending) {
+  const v = await host.call('vault'); if (v.broken) return toast(t('vaultBroken'));
+  const go = async () => { if (pending) await hideItems(pending); vaultList(); };
+  if (!v.exists) return askPassword(t('vaultNew'), t(info.platform === 'darwin' ? 'vaultIntroMac' : 'vaultIntro') + ' ' + t('vaultHonest'), t('create'), 'vault-create', go);
+  const p = field(t('passwordOrCode'));
+  vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
+    const r = await host.call('vault-unlock', p.value);
+    if (!r.ok) { p.select(); return say(r.wait ? t('waitTry', r.wait) : t('wrong')); }
+    if (r.recovery) return changePassword();
+    vaultList();
+  });
+}
+const changePassword = () => askPassword(t('newPassword'), '', t('savePassword'), 'vault-password', () => vaultList());
+async function vaultList(note) {
+  let items; try { items = await host.call('vault-list'); } catch { return openVault(); }
+  clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
+  const act = (name, d, text) => async (e) => { e.target.disabled = true; vaultNote(text); try { const err = await host.call(name, d.path); if (err) vaultNote(err); else if (name === 'vault-remove') { vaultList(t('takenOut', d.name)); if (S.rootPath && !S.scanning) start(S.rootPath); } else vaultNote(''); } catch { vaultList(t('keepFailed', 1)); } e.target.disabled = false; };
+  const again = $('#dialog .chest.open');
+  dialog('vault', chest(true), el('h2', { textContent: t('vault') }),
+    items.length ? el('div', { class: 'kept' }, ...items.map((d) => el('div', { title: d.path }, el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findable') : d.path })),
+      ...(d.missing ? [] : [el('button', { class: 'plain', textContent: t('open'), onclick: act('vault-open', d, '') }), el('button', { class: 'plain', textContent: t('scanIt'), onclick: () => { closeDialog(); start(d.path); } })]), el('button', { class: 'plain', textContent: t('takeOut'), onclick: act('vault-remove', d, t('showing')) })))) : el('p', { textContent: t('vaultEmpty') }),
+    el('p', { id: 'vaultnote', role: 'status', textContent: note ?? t('vaultHonest') }),
+    el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('newPassword'), onclick: changePassword }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); } })));
+  if (again) $('#dialog .chest').classList.add('still');
+}
+const vaultNote = (text) => { const n = $('#vaultnote'); if (n) n.textContent = text; };
+async function keepItems(list) { const v = await host.call('vault'); if (!v.exists || v.broken) return openVault(list); hideItems(list); }
+async function hideItems(list) {
+  const token = S.token; toast(t('hiding'));
+  const paths = await pathsOf(list), r = await host.call('vault-add', paths); cfg.recent = r.recent;
+  const gone = list.filter((_, i) => r.added.includes(paths[i])), bad = list.length - gone.length;
+  toast(bad ? t('keepFailed', num(bad)) : t('kept', list.length === 1 ? list[0].name : t('items', num(list.length))));
+  if (token !== S.token || !gone.length) return;
+  S.root = (await ask('remove', { ids: gone.map((d) => d.id) })).root; S.sel.clear(); S.cursor = -1; S.dupes = null; status(); refresh(false);
+}
 
 // ---------- settings, export, controls ----------
 async function settingsDialog() {
@@ -451,7 +515,8 @@ async function exportPng() {
   const blob = await new Promise((r) => c.toBlob(r)); if (await host.call('save-png', { name: 'ceksize-' + cfg.view, bytes: new Uint8Array(await blob.arrayBuffer()) })) toast(t('saved'));
 }
 function status(ms) {
-  const s = $('#status'), parts = [];
+  const s = $('#status'), parts = [], found = $('#seek span');
+  if (found && S.root) found.textContent = `${t('filesN', num(S.root.files))}, ${bytes(S.root.alloc)}`;
   if (S.rootPath && S.scanning) parts.push(el('span', { class: 'spin' }, el('i')), el('span', { textContent: t('scanning') }));
   if (S.rootPath && S.root && (S.scanning || S.focus)) parts.push(S.scanning ? '' : el('span', { textContent: base(S.rootPath) + ':' }), el('span', { textContent: t('filesN', num(S.root.files)) }), el('span', { textContent: t('foldersN', num(S.root.dirs)) }), el('span', { textContent: bytes(S.root.alloc) + (S.scanning ? ' ' + t('live') : '') }));
   if (S.rootPath && !S.scanning && S.ms) parts.push(el('span', { textContent: t('doneIn', (S.ms / 1000).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 1 })) }));
@@ -466,7 +531,7 @@ function applyConfig() {
   setup(cfg, info.locale); charts.readTheme();
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
-  for (const [id, i, k] of [['up', 'up', 'up'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
+  for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home');
   $('#viewtabs').ariaLabel = t('viewsLabel');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
@@ -475,7 +540,7 @@ function applyConfig() {
   $('#agekey').replaceChildren(...[0, 1, 2, 3, 4, 5].map((i) => el('span', {}, el('i', { class: 'dot', style: `background:var(--a${i})` }), t('age' + i))));
   controls(); tabs(); status(); if (S.rootPath) refresh(true); else goHome();
 }
-$('#home').onclick = goHome; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = settingsDialog; $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#home').onclick = goHome; $('#vault').onclick = () => openVault(); $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = settingsDialog; $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right - 220, clientY: r.bottom + 6 }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
@@ -484,6 +549,7 @@ let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTi
 addEventListener('keydown', (e) => {
   if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
+  if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
   if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }
   if (!S.rootPath) return;
@@ -501,12 +567,13 @@ let drags = 0; const files = (e) => e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (files(e)) { drags++; $('#dropzone').hidden = false; } }); addEventListener('dragleave', (e) => { if (files(e) && --drags <= 0) { drags = 0; $('#dropzone').hidden = true; } }); addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); drags = 0; $('#dropzone').hidden = true; const f = e.dataTransfer.files[0]; if (f) start(host.pathOf(f)); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { charts.readTheme(); if (S.rootPath) diagram(false); });
-host.on('open-folder', (p) => start(p)); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
+host.on('open-folder', (p) => { if (!S.deleting) lookInside(p); start(p); }); host.on('engine-exit', () => { S.scanning = false; toast(t('engineGone')); setTimeout(() => location.reload(), 2500); }); host.on('delete-progress', (p) => { if (p.total > 1 && S.deleting) $('#status').textContent = t('deleting', num(p.done), num(p.total)); });
 
-info = await host.call('init'); cfg = info.settings; setup(cfg, info.locale);
+info = await host.call('init'); cfg = info.settings; setup(cfg, info.locale); vaultOk = (await host.call('vault')).supported; $('#vault').hidden = !vaultOk;
 { // Splash: the circuit lights up from its roots. It covers start-up work and never delays it; any click or key skips it.
   const sp = $('#splash'), end = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 520); };
-  if (!info.splash || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }
+  if (!info.splash || info.folder || calm()) sp.remove(); else { sp.classList.add('go'); setTimeout(end, 2100); sp.onmousedown = end; addEventListener('keydown', end, { once: true }); }
 }
+if (info.folder) lookInside(info.folder);
 await document.fonts.load(charts.font(13)).catch(() => {});
 if (info.folder) { S.rootPath = info.folder; S.token = {}; applyConfig(); start(info.folder); } else applyConfig();

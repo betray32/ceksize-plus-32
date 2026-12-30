@@ -43,7 +43,8 @@
       "src/**",
       "!src/ui/assets/*.psd",
       "package.json",
-      "!node_modules/koffi/{src,vendor,doc}/**",
+      "!node_modules/koffi/{vendor,doc}/**",
+      "!node_modules/koffi/src/**/*.{cc,hh,c,h,cpp,hpp,S,s,asm,inc,txt,def}",
       "!node_modules/@fontsource-variable/mona-sans/files/!(mona-sans-latin-wdth-normal.woff2|mona-sans-latin-ext-wdth-normal.woff2)"
     ],
     "asarUnpack": [

@@ -22,6 +22,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
+- **Keeps a secret vault.** Folders you put in it disappear from Explorer or Finder, from Windows Search and from CekSize+ until you enter your password.
 - **Previews** images, video, audio and text with the space bar.
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
@@ -57,6 +58,7 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Space | Preview |
 | Delete, Shift+Delete | Move to trash, delete permanently |
 | Ctrl+F, Ctrl+O, Ctrl+N | Search, choose a folder, new window |
+| Ctrl+B | Secret vault |
 | F5, Esc | Scan again, stop |
 
 ## Build it
@@ -69,6 +71,21 @@ npm run dist       # installers for the system you are on, in dist/
 ```
 
 Built with Electron. `src/engine` scans and measures, `src/main` handles windows and system integration, and `src/ui` draws.
+
+## The secret vault
+
+Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the list, where you can open, scan or show each folder again.
+
+**It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
+
+Nothing inside the folders is changed or moved. If you lose both the password and the recovery code, or before you uninstall the app, you can show a folder yourself:
+
+```sh
+attrib -h -s "C:\path\to\folder"        # Windows
+chflags nohidden /path/to/folder        # macOS
+```
+
+On macOS, Spotlight can still find the files inside.
 
 ## Good to know
 

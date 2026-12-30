@@ -10,7 +10,7 @@ const SKIP = {
   linux: { '/': ['/proc', '/sys', '/dev', '/run'] },
 };
 
-export function scan(root, { threads, exclude = [], onProgress, progressMs = 350 } = {}) {
+export function scan(root, { threads, exclude = [], omit = [], onProgress, progressMs = 350 } = {}) {
   const store = new Store(root, path.sep);
   const counter = new SharedArrayBuffer(4);
   new Int32Array(counter)[0] = 1;
@@ -18,6 +18,7 @@ export function scan(root, { threads, exclude = [], onProgress, progressMs = 350
   const workerData = {
     counter, sep: path.sep,
     skip: (SKIP[process.platform]?.[root] ?? []).map((s) => s.toLowerCase()),
+    omit: omit.map((s) => s.toLowerCase()),
     exclude: exclude.map((s) => s.trim().toLowerCase()).filter(Boolean),
   };
   const started = performance.now();
