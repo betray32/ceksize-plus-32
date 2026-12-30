@@ -84,3 +84,11 @@ test('covering changes only what the file manager shows', { skip: !hider.support
   const p = path.join(temp(t), 'x'); fs.mkdirSync(p); const state = await hider.hide(p);
   hider.uncover(p); hider.cover(p); hider.uncover(p); assert.ok(fs.existsSync(p)); await hider.show(p, state); assert.throws(() => hider.cover(p + 'no'));
 });
+test('hiding everything leaves alone a folder on its way out', async (t) => {
+  const dir = temp(t), p = path.join(dir, 'a'), hidden = new Set(); fs.mkdirSync(p);
+  const h = { hide: async (x) => { hidden.add(x); return {}; }, show: async (x) => { hidden.delete(x); await new Promise((r) => setTimeout(r, 10)); if (h.stuck) throw new Error('denied'); }, cover: (x) => hidden.add(x), uncover: (x) => hidden.delete(x) };
+  const v = new Vault({ file: path.join(dir, 'v.json'), hider: h }); await v.setPassword('test-only-1'); await v.add(p);
+  h.stuck = true; await assert.rejects(v.remove(p), /denied/); assert.equal(v.items.length, 1); assert.equal(v.cover([p]), 0); assert.ok(hidden.has(p), 'can be hidden again after a failure'); h.stuck = false;
+  const out = v.remove(p); v.cover([p]); v.cover(); await assert.rejects(v.remove(p), /leaving/); await out;
+  assert.deepEqual([hidden.size, v.items.length], [0, 0]);
+});

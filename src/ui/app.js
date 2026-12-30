@@ -473,12 +473,12 @@ $('#menu').addEventListener('keydown', (e) => { const b = [...$('#menu').querySe
 
 function dialog(cls, ...kids) { const d = $('#dialog'); if (d.contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultLater = null; if (vaultOk) host.call('vault-lock'); });   // the event comes late: another dialog may be up already
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- vault ----------
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
-let vaultOk = false, vaultTimer, vaultFind = '';
+let vaultOk = false, vaultTimer, vaultFind = '', vaultLater = null;
 const MANY = 6;
 // The padlock in the bar has a dot while something from the vault can be seen.
 function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
@@ -517,6 +517,7 @@ const changePassword = (why) => askPassword(t('newPassword'), why ?? t('newCode'
 // Where a folder is, short: its disk and the folder that holds it.
 function around(p) { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep).slice(0, -1); return parts.length > 3 ? [parts[0], '…', parts.at(-1)].join(sep) : parts.join(sep) || sep; }
 async function vaultList(note, reopened) {
+  if ($('#dialog .ask')) { vaultLater = [note]; return; }   // a question is up: draw once it is answered
   let items; try { items = await host.call('vault-list'); } catch { return openVault(); }
   clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
   const act = (name, d, text) => async (e) => {
@@ -524,8 +525,8 @@ async function vaultList(note, reopened) {
     try {
       const err = await host.call(name, d.path);
       if (name !== 'vault-remove') vaultNote(err || t('vaultHonest'));
-      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if (tile.isConnected) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
-    } catch { if (tile.isConnected) vaultList(t('showFailed', d.name)); }
+      else { if (err) { tile.classList.add('leaving'); await new Promise((r) => setTimeout(r, 420)); } if ($('#dialog .safe')) vaultList(t(err ? 'takenOut' : 'offList', d.name)); if (err && S.rootPath && !S.scanning) start(S.rootPath); }
+    } catch { if ($('#dialog .safe')) vaultList(t('showFailed', d.name)); }
     b.disabled = false;
   };
   // The app would lose track of a folder that is still hidden somewhere, so this takes a second click.
@@ -533,10 +534,10 @@ async function vaultList(note, reopened) {
   const small = (name, label, onclick, props = {}) => el('button', { class: 'icon', title: label, 'aria-label': label, onclick, ...props }, icon(name));
   // Its own small dialog on top, so the vault stays open under it.
   const confirmOut = (d) => (e) => {
-    const b = e.currentTarget, ask = el('dialog', { class: 'ask', 'aria-labelledby': 'asktitle' }), done = () => { ask.close(); ask.remove(); };
+    const b = e.currentTarget, ask = el('dialog', { class: 'ask', 'aria-labelledby': 'asktitle' }), done = (no) => { ask.close(); ask.remove(); const later = vaultLater; vaultLater = null; if (no) { if (later) vaultList(...later); else b.focus(); } };
     ask.append(rising(), el('h2', { id: 'asktitle', textContent: t('outAsk', d.name) }), el('p', { class: 'where', textContent: d.path }), el('p', { textContent: t('outText') }),
-      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('outNo'), onclick: () => { done(); b.focus(); } }), el('button', { class: 'primary', textContent: t('takeOut'), onclick: () => { done(); act('vault-remove', d, t('showing'))({ currentTarget: b }); } })));
-    ask.oncancel = (x) => { x.preventDefault(); done(); b.focus(); }; ask.onmousedown = (x) => { const r = ask.getBoundingClientRect(); if (x.clientX < r.left || x.clientX > r.right || x.clientY < r.top || x.clientY > r.bottom) { x.preventDefault(); done(); b.focus(); } };
+      el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('outNo'), onclick: () => done(true) }), el('button', { class: 'primary', textContent: t('takeOut'), onclick: () => { done(); act('vault-remove', d, t('showing'))({ currentTarget: b }); } })));
+    ask.oncancel = (x) => { x.preventDefault(); done(true); }; ask.onmousedown = (x) => { const r = ask.getBoundingClientRect(); if (x.clientX < r.left || x.clientX > r.right || x.clientY < r.top || x.clientY > r.bottom) { x.preventDefault(); done(true); } };
     $('#dialog').append(ask); ask.showModal(); ask.querySelector('.primary').focus();
   };
   const press = (li, q) => () => li.querySelector(q).click();
@@ -550,10 +551,13 @@ async function vaultList(note, reopened) {
   const tileMenu = (d) => (e) => { e.preventDefault(); const li = e.currentTarget; openMenu(e, [...(d.missing ? [] : [['open', openIn(), press(li, '.go')], ['scan', t('scanIt'), press(li, '.look')], [d.shown ? 'hidden' : 'eye', t(d.shown ? 'hideOne' : 'showOne'), press(li, '.eye')]]), ['copy', t('copyPath'), () => host.call('copy', d.path)], ...(d.missing ? [] : [null, ['out', t('takeOut'), press(li, '.out')]])]); };
   const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : d.shown ? ' shown' : ''), title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : info.platform === 'win32' && d.findable ? t('findableShort') : around(d.path) })),
     !d.missing && eye(d),
-    el('div', { class: 'acts' }, el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOut') })),
+    el('div', { class: 'acts' }, el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
       ...(d.missing ? [] : [small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' }), small('scan', t('scanIt'), () => { closeDialog(); start(d.path); }, { class: 'icon look' })])));
   const add = async () => { vaultNote(t('hiding')); const r = await host.call('vault-pick'); cfg.recent = r.recent; vaultList(r.asked > r.added.length ? t('keepFailed', num(r.asked - r.added.length)) : undefined); if (r.added.length && S.rootPath && !S.scanning) start(S.rootPath); };
   const again = $('#dialog .safe'), at = $('#dialog .inside')?.scrollTop ?? 0, typing = document.activeElement?.id === 'vaultfind';
+  // The same button keeps the focus after drawing again.
+  const flips = () => [...document.querySelectorAll('#dialog .flip')], was = document.activeElement, li = was?.closest('#dialog .tile'), nth = flips().indexOf(was), part = ['eye', 'out', 'go', 'look'].find((c) => was?.classList.contains(c));
+  const refocus = () => (nth >= 0 ? flips()[nth] : li && part && [...document.querySelectorAll('#dialog .tile')].find((x) => x.title === li.title)?.querySelector('.' + part));
   const seen = items.filter((d) => d.shown).length, many = items.length > MANY, here = items.some((d) => !d.missing); visible(seen);
   const flip = (list, cls) => { const on = list.some((d) => d.shown); return el('button', { class: cls + (on ? ' on' : ''), disabled: !list.some((d) => !d.missing), onclick: cover(list, on) }, icon(on ? 'hidden' : 'eye'), t(on ? (list === items ? 'hideAll' : 'hideThese') : list === items ? 'showAll' : 'showThese')); };
   const disks = [...Map.groupBy(items.toSorted((a, b) => a.name.localeCompare(b.name)), (d) => diskOf(d.path))].sort((a, b) => a[0].localeCompare(b[0]));
@@ -572,7 +576,7 @@ async function vaultList(note, reopened) {
     el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })),
     el('div', { class: 'end sure', role: 'alert', hidden: true }, el('b', { textContent: t('lockAsk') }), el('button', { class: 'plain', textContent: t('keepOpen'), onclick: () => askLock(false) }), el('button', { class: 'primary', textContent: t('lock'), onclick: closeDialog })));
   if (find) sift(); $('#dialog .inside').scrollTop = at;
-  (typing && find ? find : $('#dialog .end .primary')).focus();
+  const goal = typing && find ? find : refocus(); (goal && !goal.disabled ? goal : $('#dialog .end .primary')).focus({ preventScroll: true });
 }
 // A click outside the open vault asks before closing it.
 function askLock(on) { const [row, sure] = document.querySelectorAll('#dialog.inbox > .end'); if (!row) return; row.hidden = on; sure.hidden = !on; (on ? sure : row).querySelector('.primary').focus(); }
@@ -655,12 +659,15 @@ $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openM
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { S.tab = 'folders'; tabs(); lists(); } }, 220); };
 { const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
 
-addEventListener('keydown', (e) => {
+addEventListener('keydown', async (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b' && vaultOk) {   // works everywhere, also in the open vault
+    e.preventDefault(); const all = $('#dialog .ask') ? null : $('#dialog .flip.main.on'); if (all) return all.click();
+    await hideAll(); if ($('#dialog .safe')) vaultList(); return;
+  }
   if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
   if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
-  if (ctrl && e.shiftKey && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return hideAll(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
   if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }

@@ -263,3 +263,7 @@ dialog.ask .end { justify-content: center; } dialog.ask .end button { flex: 1; p
 .rising .thing { filter: drop-shadow(0 0 12px #12dcffb0); animation: emerge .7s .08s cubic-bezier(.2, .8, .2, 1.15) backwards, float 3s .8s ease-in-out infinite alternate; } @keyframes emerge { from { transform: translateY(52px); } } @keyframes float { to { transform: translateY(-5px); } }
 .many .look { display: none; }
 @media (max-height: 640px) { .safe .top { height: 32px; border-radius: 20px 20px 0 0; } .safe .inside { max-height: max(150px, 92vh - 262px); } dialog.vault.inbox { max-height: 94vh; padding-block: 8px; } dialog.inbox .end { margin-top: 8px; } }
+/* Each folder's buttons: a quiet strip along the bottom, with the same margin on both sides */
+.safe:not(.many) .tile { padding: 14px 12px 8px; } .safe:not(.many) .acts { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: auto 0 0; padding: 7px 0 0; border-top: 1px solid #ffffff1f; }
+.safe:not(.many) .out { margin-right: auto; padding: 4px 9px 4px 7px; gap: 5px; border-color: #0000; background: #12dcff1f; font-size: calc(12.5px * var(--type)); } .safe:not(.many) .out .i { width: 14px; height: 14px; } .safe:not(.many) .out:hover { background: #12dcff; }
+.safe:not(.many) .what { margin-bottom: 10px; } .safe:not(.many) .missing .out { margin: 0 auto; padding-inline: 11px; }

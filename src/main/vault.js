@@ -27,7 +27,7 @@ const UNKNOWN = { before: 0, rule: 'rule' };
 export class Vault {
   // seal and unseal protect the list on disk. hider does the actual hiding: hide(p) => state, show(p, state).
   constructor({ file, hider, seal = (s) => s, unseal = (s) => s, now = Date.now }) {
-    Object.assign(this, { file, hider, seal, unseal, now, fails: 0, until: 0, items: [], keys: null, broken: false });
+    Object.assign(this, { file, hider, seal, unseal, now, fails: 0, until: 0, items: [], keys: null, broken: false, leaving: new Set() });
     let raw = null;
     try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { this.broken = e.code !== 'ENOENT'; }
     if (raw !== null) try { const d = JSON.parse(raw); this.items = JSON.parse(unseal(d.items)); this.keys = d.keys; } catch { this.broken = true; }
@@ -70,14 +70,14 @@ export class Vault {
   get shown() { return this.items.filter((i) => i.shown).length; }
   // Lets folders be seen for a while. They stay in the vault, and cover() hides them again. Both return how many failed.
   uncover(paths) {
-    const list = this.items.filter((i) => paths.some((p) => same(p, i.path)) && !gone(i.path)); if (!list.length) return 0;
+    const list = this.items.filter((i) => !this.leaving.has(i) && paths.some((p) => same(p, i.path)) && !gone(i.path)); if (!list.length) return 0;
     for (const i of list) i.shown = true;
     this.save(); let failed = 0;                    // written down first: whatever happens next, they get hidden again
     for (const i of list) try { this.hider.uncover(i.path); } catch { failed++; i.shown = false; }
     if (failed) this.save(); return failed;
   }
   cover(paths) {
-    const list = this.items.filter((i) => (paths ? paths.some((p) => same(p, i.path)) : i.shown)); let failed = 0;
+    const list = this.items.filter((i) => !this.leaving.has(i) && (paths ? paths.some((p) => same(p, i.path)) : i.shown)); let failed = 0;
     for (const i of list) try { this.hider.cover(i.path); i.shown = false; } catch { if (!gone(i.path)) failed++; }   // one that is not there stays marked, for the next time
     if (list.length) this.save(); return failed;
   }
@@ -85,9 +85,13 @@ export class Vault {
   async remove(p) {
     const item = this.items.find((i) => same(i.path, p));
     if (!item) throw new Error('not in the vault');
-    const there = !gone(item.path);
-    if (there) await this.hider.show(item.path, item.state ?? UNKNOWN);
-    this.items = this.items.filter((i) => i !== item); this.save();
+    if (this.leaving.has(item)) throw new Error('leaving');
+    const there = !gone(item.path), before = item.shown;
+    this.leaving.add(item);                         // nothing may hide it from here on, or it would be hidden and forgotten
+    try {
+      if (there) { item.shown = true; this.save(); await this.hider.show(item.path, item.state ?? UNKNOWN); }   // if the app ends now, the next start hides it again
+      this.items = this.items.filter((i) => i !== item); this.save();
+    } catch (e) { item.shown = before; throw e; } finally { this.leaving.delete(item); }
     return there;
   }
 }
