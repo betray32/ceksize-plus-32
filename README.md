@@ -25,7 +25,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
 - **Looks inside the trash.** What it holds on every disk, where each thing was, when it was thrown away and what it weighs. Restore or erase only what you choose. On macOS it needs Full Disk Access, and things are put back from Finder.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
-- **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
+- **Searches** with `*.mp4`, `>500mb`, `<2gb`, `IMG*.jpg`, `"exact words"`, plain words with or without accents, or any mix of them. Enter goes to the first result.
 - **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you enter your password.
 - **Previews** images, video, audio and text with the space bar.
 - **Exports** to CSV, or saves the diagram as a PNG.

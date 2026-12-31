@@ -78,20 +78,37 @@ export function ages(store, dir, { metric = 'alloc', now = Date.now() / 1000 } =
   return { buckets: out, old: old.take().map((i) => withPath(store, i)) };
 }
 
-// "photo", "*.mp4", "*.tar.gz", "*." (no extension), ">500mb", "<2gb" and any combination.
+// "photo", "*.mp4", "*.tar.gz", "*." (no extension), "img*.jpg", "\"exact words\"", ">500mb", "<= 2 gb" and any combination.
+// Case and accents make no difference, and an accent may be stored as one character or as two.
+const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize();
+const TOKEN = /(?:([<>])=?|([≤≥]))\s*(\d+(?:[.,]\d+)?)\s*(b|kb|mb|gb|tb)?(?=\s|$)|["“”]([^"“”]*)(?:["“”]|$)|\S+/gi;
+
 export function parseQuery(text, step = 1024) {
-  const q = { words: [], ext: null, ends: [], min: 0, max: Infinity };
-  for (const t of text.normalize().toLowerCase().split(/\s+/).filter(Boolean)) {
-    const s = /^([<>])(\d+(?:[.,]\d+)?)(b|kb|mb|gb|tb)?$/.exec(t);
-    const e = /^\*\.([^*]*)$/.exec(t);
-    if (s) {
-      const v = parseFloat(s[2].replace(',', '.')) * step ** ['b', 'kb', 'mb', 'gb', 'tb'].indexOf(s[3] ?? 'mb');
-      if (s[1] === '>') q.min = v; else q.max = v;
-    } else if (e && e[1].length <= 12 && !e[1].includes('.')) (q.ext ??= new Set()).add(e[1]);
+  const q = { words: [], ext: null, ends: [], globs: [], min: 0, max: Infinity };
+  for (const m of text.matchAll(TOKEN)) {
+    if (m[3]) {
+      const v = parseFloat(m[3].replace(',', '.')) * step ** ['b', 'kb', 'mb', 'gb', 'tb'].indexOf(m[4]?.toLowerCase() ?? 'mb');
+      if ((m[1] ?? m[2]) === '>' || m[2] === '≥') q.min = v; else q.max = v;
+      continue;
+    }
+    const raw = (m[5] ?? m[0]).trim(), t = fold(raw), e = /^\*\.([^*?]*)$/.exec(t), inner = t.replace(/^\*+|\*+$/g, '');
+    if (e && e[1].length <= 12 && !e[1].includes('.') && !/[^\x21-\x7e]/.test(raw)) (q.ext ??= new Set()).add(e[1]);
     else if (e) q.ends.push('.' + e[1]);
-    else if (t.replaceAll('*', '')) q.words.push(t.replaceAll('*', ''));
+    else if (/[*?]/.test(inner)) q.globs.push(t);
+    else if (inner) q.words.push(inner);
   }
   return q;
+}
+
+// Whether the whole name fits a pattern, where * is anything and ? is one character. It goes back only to the last *,
+// so no pattern makes it slow.
+function fits(n, p) {
+  let i = 0, k = 0, star = -1, from = 0;
+  while (i < n.length) {
+    if (p[k] === '*') { star = k++; from = i; } else if (k < p.length && (p[k] === '?' || p[k] === n[i])) { i++; k++; } else if (star >= 0) { k = star + 1; i = ++from; } else return false;
+  }
+  while (p[k] === '*') k++;
+  return k === p.length;
 }
 
 // Looks for plain lower case words in a name as it is stored, without making a string of it, which is most of the
@@ -116,21 +133,24 @@ export function search(store, dir, { text, metric = 'alloc', limit = 1000, step 
   const w = weigher(store, metric === 'count' ? 'alloc' : metric);
   const top = heaviest(limit, w);
   const extOk = q.ext && store.exts.map((e) => q.ext.has(e));
-  const typed = q.ext || q.ends.length;
+  const typed = q.ext || q.ends.length, kinds = typed || q.globs.length;   // any of these will do; the words must all be there
   // A word with other letters is in no name of plain ones: byte 0 is in none either.
-  const words = q.words.map((x) => (/^[\x00-\x7f]*$/.test(x) ? new TextEncoder().encode(x) : Uint8Array.of(0)));
+  const encoded = (list) => list.map((x) => (/^[\x00-\x7f]*$/.test(x) ? new TextEncoder().encode(x) : Uint8Array.of(0)));
+  const words = encoded(q.words), parts = q.globs.map((g) => encoded(g.split(/[*?]+/).filter(Boolean)));
   let found = 0;
   store.walk(dir, (i) => {
     const isDir = store.flags[i] & F_DIR, v = w(i);
-    if (v < q.min || v > q.max || (typed && isDir)) return;
-    const byExt = extOk && extOk[store.ext[i]];
-    if (typed && !byExt && !q.ends.length) return;
-    if (q.words.length || (typed && !byExt)) {
-      const quick = hasWords(store.names, store.nameAt[i], store.nameAt[i] + store.nameLen[i], words);
-      if (quick === false) return;
-      if (quick && !typed) { found++; top.add(i); return; }
-      const n = store.name(i).normalize().toLowerCase();   // an accent may be stored as one character or as two
-      if (!q.words.every((x) => n.includes(x)) || (typed && !byExt && !q.ends.some((x) => n.endsWith(x)))) return;
+    if (v < q.min || v > q.max || (typed && isDir && !parts.length)) return;
+    const byExt = extOk && !isDir && extOk[store.ext[i]], byName = kinds && !byExt;
+    if (byName && !q.ends.length && !parts.length) return;
+    if (words.length || byName) {
+      const from = store.nameAt[i], to = from + store.nameLen[i], quick = hasWords(store.names, from, to, words);
+      if (quick === false || (quick && byName && !q.ends.length && !parts.some((p) => hasWords(store.names, from, to, p)))) return;
+      if (!quick || byName) {
+        const n = fold(store.name(i));
+        if (!q.words.every((x) => n.includes(x))) return;
+        if (byName && !(!isDir && q.ends.some((x) => n.endsWith(x))) && !q.globs.some((g) => fits(n, g))) return;
+      }
     }
     found++; top.add(i);
   });

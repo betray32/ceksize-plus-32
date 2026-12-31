@@ -19,9 +19,9 @@ test('search finds by name whatever the letters, and empty folders are the outer
   const having = (...words) => FILES.map((f) => f.normalize()).filter((f) => words.every((w) => f.toLowerCase().includes(w))).sort();
   assert.deepEqual(find('ReadMe'), having('readme'));
   assert.deepEqual(find('readme old'), having('readme', 'old'));
-  assert.deepEqual(find('café'), having('café'));
-  assert.deepEqual(find('CANCIÓN'), having('canción'));
-  assert.deepEqual(find('cancion'), having('cancion'));
+  // with or without accents, on either side
+  assert.deepEqual(find('café'), having('café')); assert.deepEqual(find('cafe'), having('café'));
+  for (const w of ['CANCIÓN', 'cancion', 'cancio\u0301n', 'canci?n.mp3', 'canc*.mp3']) assert.deepEqual(find(w), ['Canción.mp3', 'cancion.mp3'].sort(), w);
   assert.deepEqual(find('plain *.tar.gz'), ['plain.tar.gz']);
   assert.deepEqual(find('nothing-like-this'), []);
   // 'mixed' holds a file that the scan was told to leave out, so only the disk knows that it is not empty.

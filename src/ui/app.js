@@ -284,7 +284,9 @@ const fill = (items) => {
 const message = (text, ...more) => { vlist?.watch.disconnect(); vlist = null; S.rows = []; $('#list').className = ''; if (more[0] === true) return $('#list').replaceChildren(waitBox(text, 120)); $('#list').replaceChildren(el('div', { class: 'note' }, el('p', { textContent: text }), ...more)); };
 const flatCols = () => [['name', t('name')], ['alloc', t(cfg.metric === 'size' ? 'size' : 'alloc')], ['mtime', t('modified')]];
 
-async function lists() {
+let listing;   // the last drawing of the list asked for
+function lists() { return listing = drawLists(); }
+async function drawLists() {
   const mine = ++listTurn, id = S.focus, metric = cfg.metric, stale = () => mine !== listTurn;
   const flat = async (promise, none, extra) => { const timer = setTimeout(() => { if (!stale()) message(t('loading'), true); }, 180); let rows; try { rows = await promise; } finally { clearTimeout(timer); } if (stale()) return; if (!rows.length) return message(none); frame('flat', flatCols(), extra); fill(rows); };
   if (S.tab === 'folders') {
@@ -301,7 +303,7 @@ async function lists() {
     frame('full', [['name', t('name'), 1], [m, t(m), 1], ['share', t('share')], ['files', t('files'), 1, 'c-files'], ['mtime', t('modified'), 1, 'c-date']]);
     fill(out);
   } else if (S.tab === 'largest') await flat(ask('largest', { id, metric, cat: S.only }), t('nothing'));
-  else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric, step: cfg.units === 'decimal' ? 1000 : 1024 }); await flat(Promise.resolve(r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
+  else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric, step: cfg.units === 'decimal' ? 1000 : 1024 }); const more = r.found - r.rows.length; await flat(Promise.resolve(more > 0 ? [...r.rows, { note: t('truncated', num(more)) }] : r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
     const total = value(S.focusInfo) || 1, exts = S.kinds.exts;
     if (!exts.length) return message(t('emptyHere'));
     frame('flat', [['name', t('kinds')], ['alloc', t(cfg.metric === 'size' ? 'size' : 'alloc')], ['files', t('files')]]);
@@ -337,6 +339,7 @@ function treeRow(d) {
     el('span', { class: 'c-size', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { textContent: percent(share) }), el('span', { class: 'c-files', textContent: d.dir ? num(d.files) : '' }), el('span', { class: 'c-date', textContent: date(d.mtime) }));
 }
 function flatRow(d) {
+  if (d.note) return el('div', { class: 'row' }, el('div', { class: 'nm', style: 'padding-left:24px' }, el('em', { textContent: d.note })));
   if (d.group) return el('div', { class: 'grp' }, el('b', { textContent: bytes(d.group.wasted) }), el('span', { textContent: t('copies', num(d.group.files.length), bytes(d.group.size)) }));
   if (d.ext) return el('div', { class: 'row', onclick: () => query('*.' + d.ext.ext) }, el('div', { class: 'nm', style: '--at:6px' }, el('i', { class: 'fill', style: `width:calc((100% - 12px) * ${d.top.toFixed(4)});color:var(--c${d.ext.cat})` }), el('i', { class: 'dot', style: `background:var(--c${d.ext.cat});margin-left:6px` }), el('b', { textContent: d.ext.ext ? '.' + d.ext.ext : t('noExt') }), el('em', { style: 'direction:ltr', textContent: t(CATEGORIES[d.ext.cat]) })), el('span', { class: 'c-size', textContent: show(d.ext.value) }), el('span', { textContent: num(d.ext.files) }));
   const folder = d.path.slice(0, -d.name.length - 1).slice(S.rootPath.replace(/[\\/]$/, '').length + 1);   // from the scanned folder; the tooltip has it all
@@ -1191,6 +1194,15 @@ $('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => make
 for (const [id, view] of MODE_BUTTONS) $('#' + id).onclick = () => showAs(view);
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
+// From the search box to the first thing found, for the keyboard.
+async function toResults() {
+  const box = $('#search'), text = box.value; if (!text.trim()) return;
+  clearTimeout(typing); if (S.tab !== 'results' || S.resultsOf !== text || S.check) query(text);
+  for (let last; last !== listing;) await (last = listing).catch(() => {});   // it may be drawn again meanwhile, and these rows be old
+  if (document.activeElement !== box || box.value !== text || S.resultsOf !== text || S.tab !== 'results') return;
+  const i = S.rows.findIndex((r) => r.id !== undefined); if (i < 0) return;
+  box.blur(); pickRow(i, {}); vlist.reveal(i);
+}
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
 { const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
 
@@ -1208,7 +1220,7 @@ addEventListener('keydown', async (e) => {
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'n') { e.preventDefault(); if (S.rootPath && !e.repeat) makeFolder(S.focus); return; }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
-  if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } return; }
+  if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } else if ((k === 'Enter' || k === 'ArrowDown') && e.target.id === 'search' && !e.isComposing) { e.preventDefault(); if (!e.repeat) toResults(); } return; }
   if (!S.rootPath) return;
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
@@ -1231,7 +1243,7 @@ addEventListener('keydown', async (e) => {
   if (e.target.closest('button') && (k === ' ' || k === 'Enter')) return;
   const d = S.rows[S.cursor];
   if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); let i = S.cursor; do i += k === 'ArrowDown' ? 1 : -1; while (S.rows[i] && S.rows[i].id === undefined); if (S.rows[i]) { pickRow(i, { shiftKey: e.shiftKey }); vlist.reveal(i); } } else if (S.tab === 'folders' && d?.dir && ((k === 'ArrowRight' && !S.open.has(d.id)) || (k === 'ArrowLeft' && S.open.has(d.id)))) toggle(d);
-  else if (k === 'Enter' && d?.id !== undefined) activate(d); else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); S.sel.clear(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
+  else if (k === 'Enter' && d?.id !== undefined) { if (!e.repeat) activate(d); } else if (k === ' ' && S.sel.size === 1) { e.preventDefault(); preview([...S.sel.values()][0]); } else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); S.sel.clear(); for (const r of S.rows) if (r.id !== undefined) S.sel.set(r.id, r); selected(); } else if (ctrl && k.toLowerCase() === 'c' && S.sel.size) pathsOf([...S.sel.values()]).then((p) => host.call('copy', p.join('\n')));
 });
 // The side buttons of the mouse.
 for (const type of ['mousedown', 'mouseup']) addEventListener(type, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); if (type === 'mouseup' && S.rootPath && !$('#dialog').open) travel(e.button === 3); });
