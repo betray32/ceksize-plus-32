@@ -20,7 +20,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
-  erase: 'M6 6l12 12M18 6L6 18', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
+  erase: 'M6 6l12 12M18 6L6 18', restore: 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4.500', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -88,7 +88,7 @@ const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%'
 async function start(root, view = null) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
-  S.next = view ?? (S.rootPath === root ? S.check?.view : null) ?? null; closeCheck(); S.history = null;
+  S.next = view ?? (S.rootPath === root ? S.check?.view : null) ?? null; closeCheck(); S.history = S.bin = null;
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
   Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
@@ -140,7 +140,7 @@ async function leaveVisit() {
     const recent = await host.call('scanned', from.root), root = recent && await ask('back'); if (token !== S.token) return;
     if (root) {
       cfg.recent = recent; S.sel.clear(); past = from.past; ahead = from.ahead; counted = 0; chart = null; shown = {}; $('#search').value = from.found ?? '';
-      Object.assign(S, { rootPath: from.root, focus: from.focus, open: from.open, tab: from.tab, rows: [], cursor: -1, scanning: false, only: -1, root, focusInfo: null, dupes: null, resultsOf: from.found, partial: from.partial, ms: from.ms, cascaded: '' });
+      Object.assign(S, { rootPath: from.root, focus: from.focus, open: from.open, tab: from.tab, rows: [], cursor: -1, scanning: false, only: -1, root, focusInfo: null, dupes: null, resultsOf: from.found, partial: from.partial, ms: from.ms, cascaded: '', bin: null });
       busy(null); visitBar(); notice(); controls(); tabs(); status(); remember(token); return refresh(true);
     }
   }
@@ -483,6 +483,21 @@ function remember(token) {
     return host.call('history', { root, free: v.free, total: v.total, cats: kinds.cats.map((c) => c.value) });
   })().catch(() => null);
 }
+// What is sent to the trash still takes its space, and emptying it is done outside: both are read again.
+let binTurn = 0;
+async function binNow() {
+  if (!S.check || S.scanning || S.deleting || !wholeDisk()) return; const mine = ++binTurn, token = S.token, free = diskNow().free;
+  const [list, size] = await Promise.all([ask('volumes'), ask('bin', { root: S.rootPath })]).catch(() => []); if (!list || mine !== binTurn || token !== S.token) return;
+  const was = S.bin; vols = list; S.bin = size;
+  if (S.check && !S.deleting && (was !== size || Math.abs((diskNow()?.free ?? free) - free) > 1048576)) drawCheck();
+}
+addEventListener('focus', binNow);
+function withBin(r) {
+  if (S.bin === null || !wholeDisk()) return r;
+  const g = r.groups.find((x) => x.key === 'bin'), by = S.bin - (g?.total ?? 0), rest = r.groups.filter((x) => x !== g);
+  if (S.bin >= 1048576) rest.push({ key: 'bin', safe: true, count: 1, items: [], ...g, total: S.bin });
+  return { ...r, safe: Math.max(0, r.safe + by), total: Math.max(0, r.total + by), groups: rest.sort((a, b) => b.safe - a.safe || b.total - a.total) };
+}
 function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); modes(); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
 function leaveCheck(tab) { closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $('#explore').focus(); }
 const whereIs = (d) => { const root = bare(S.rootPath), up = d.path.slice(0, -d.name.length - 1); return up.length > root.length && root !== '/' ? up.slice(root.length).replace(/^[\\/]/, '') : root === '/' ? up : ''; };   // nothing if it is right there
@@ -496,7 +511,8 @@ function ring(r) {
 let checkTurn = 0;
 async function drawCheck(first) {
   const mine = ++checkTurn, state = S.check, box = $('#checkup'); if (!state) return;
-  const [r, more_, past_] = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); if (mine !== checkTurn || state !== S.check) return;
+  let got; try { got = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); } catch (e) { if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
+  if (mine !== checkTurn || state !== S.check) return; const [found, more_, past_] = got, r = withBin(found);
   const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, after = disk && bytes(disk.free + (r.safe || win)), name = base(S.focusInfo.name) || S.rootPath;
   const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
   const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, el('strong', { textContent: percent(win / (r.total || 1)) }), el('span', { textContent: t('ofThis') }))),
@@ -507,7 +523,7 @@ async function drawCheck(first) {
   const card = (g, i) => {
     const off = state.off.get(g.key) ?? new Set(g.safe ? [] : g.items.map((d) => d.path)); state.off.set(g.key, off); const bin = g.key === 'bin', opened = state.open === g.key;
     const head = el('button', { class: 'head', 'data-key': g.key, 'aria-expanded': String(opened), onclick: () => { state.open = state.open === g.key ? null : g.key; for (const c of box.querySelectorAll('.card')) { const on = c.dataset.group === state.open; c.classList.toggle('open', on); c.querySelector('.head').setAttribute('aria-expanded', String(on)); c.querySelector('.body').inert = !on; } } },
-      el('i', { class: 'tile' }, icon(GROUPS[g.key])), el('span', { class: 'what' }, el('b', { textContent: t('g_' + g.key) }), el('small', { textContent: t('g_' + g.key + 'Why') })), chip(g.safe), el('span', { class: 'v' }, el('b', { textContent: bytes(g.total) }), el('small', { textContent: t('items', num(g.count)) })), icon('chevron', 'turn'));
+      el('i', { class: 'tile' }, icon(GROUPS[g.key])), el('span', { class: 'what' }, el('b', { textContent: t('g_' + g.key) }), el('small', { textContent: t('g_' + g.key + 'Why') })), chip(g.safe), el('span', { class: 'v' }, el('b', { textContent: bytes(g.total) }), bin ? null : el('small', { textContent: t('items', num(g.count)) })), icon('chevron', 'turn'));
     const go = el('button', { class: 'primary', 'data-key': g.key + '-go', onclick: async () => {
       const list = g.items.filter((d) => !off.has(d.path)); if (!list.length || S.deleting) return;
       S.sel.clear(); for (const d of list) S.sel.set(d.id, d); const token = S.token; await removeItems(false); if (token === S.token && S.check) S.sel.clear();
@@ -515,9 +531,9 @@ async function drawCheck(first) {
     const all = el('input', { type: 'checkbox', 'data-key': g.key + '-all' }), boxes = g.items.map((d) => el('input', { type: 'checkbox', checked: !off.has(d.path), 'data-key': g.key + d.id, 'aria-label': d.name, onchange: (e) => { if (e.currentTarget.checked) off.delete(d.path); else off.add(d.path); count(); } }));
     const count = () => { const on = g.items.filter((d) => !off.has(d.path)); all.checked = on.length === g.items.length; all.indeterminate = on.length > 0 && !all.checked; go.disabled = !on.length; go.replaceChildren(icon('trash'), on.length ? t('sendN', num(on.length), bytes(on.reduce((a, d) => a + d.alloc, 0))) : t('sendNone')); };
     all.onchange = () => { g.items.forEach((d, k) => { boxes[k].checked = all.checked; if (all.checked) off.delete(d.path); else off.add(d.path); }); count(); }; count();
-    const rows = g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, bin ? null : boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: bin ? t('g_bin') : d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
+    const rows = bin ? [] : g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
     return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
-      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', onclick: () => (info.platform === 'win32' ? host.call('open-bin') : openItem(g.items[0])) }, icon('open'), t('openBin')) : go))));
+      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', 'data-key': 'bin-go', onclick: openTrash }, icon('scan'), t('binLook')) : go))));
   };
   if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places));
   const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
@@ -533,7 +549,6 @@ function showCheck(first, held, top, ...parts) {
   if ($('#dialog').open) $('#dialog').addEventListener('close', () => setTimeout(lost), { once: true }); else lost();
 }
 
-const LEVELS = { good: 'check', fair: 'eye', bad: 'bolt' };
 const svgEl = (name, attrs, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
 // How the disk is doing, what to do about it, and what it is made of.
 function studyPage(r, s, past, places) {
@@ -548,9 +563,9 @@ function studyPage(r, s, past, places) {
       el('ul', { class: 'facts' }, fact('disk', t('freeSpace'), bytes(disk.free) + ', ' + percent(disk.free / disk.total), disk.free / disk.total, 'room'), fact('spark', t('couldGo'), bytes(win) + ', ' + percent(win / disk.total), win / disk.total, 'waste')), trend && el('p', { class: 'after' }, icon('pulse'), el('span', { textContent: trend }))))
     : el('section', { class: 'hero health plainly' }, el('div', { class: 'say' }, el('h2', { textContent: name }), el('p', { textContent: [bytes(r.total), t('filesN', num(d.files)), t('foldersN', num(d.dirs))].join(', ') }), el('p', { textContent: t(S.partial ? 'onlyWhole' : 'onlyDisks') })));
   const does = { group: (a) => openCheck('clean', a.key), ages: () => leaveCheck('ages'), kind: (a) => { S.only = a.cat; leaveCheck('largest'); } };
-  const list = advise({ groups: r.groups, buckets: s.buckets, cats: s.cats, total: r.total });
+  const list = advise({ groups: r.groups, stale: r.stale, cats: s.cats, total: r.total });
   const row = (a) => { const group = a.go === 'group', title = group ? t('g_' + a.key) : a.go === 'ages' ? t('adviceAges') : t('adviceKind', t(CATEGORIES[a.cat]), percent(a.bytes / total)); return el('li', {}, el('button', { 'data-key': 'do-' + a.key, onclick: () => does[a.go](a) }, el('i', { class: 'tile' }, icon(group ? GROUPS[a.key] : a.go === 'ages' ? 'clock' : 'up')), el('span', { class: 'what' }, el('b', { textContent: title }), el('small', { textContent: t(group ? 'g_' + a.key + 'Why' : a.go === 'ages' ? 'adviceAgesWhy' : 'adviceKindWhy') })), group ? el('span', { class: 'level ' + (a.safe ? 'sure' : 'review') }, icon(a.safe ? 'check' : 'eye'), t(a.safe ? 'levelSafe' : 'levelReview')) : el('span'), el('b', { class: 'size', textContent: bytes(a.bytes) }), icon('chevron', 'turn'))); };
-  const advice = el('section', { class: 'advice' }, el('h3', { textContent: t('advice') }), list.length ? el('ol', {}, ...list.map(row)) : el('p', { class: 'hint', textContent: t('adviceNone') }));
+  const advice = el('section', { class: 'advice' }, el('h3', { textContent: t('advice') }), list.length ? el('ol', {}, ...list.map(row)) : el('p', { class: 'hint', textContent: t(h && h.level !== 'good' ? 'adviceFull' : 'adviceNone') }));
   const bars = (key, art, title, rows) => { const max = Math.max(1, ...rows.map((x) => x.value)); return el('section', { class: 'heap shares' }, el('h3', {}, icon(art), t(title)), el('ol', {}, ...rows.map((x, i) => el('li', {}, el('button', { 'data-key': key + i, onclick: x.go }, el('i', { class: 'dot', style: `background:${x.color}` }), el('span', { class: 'nm', textContent: x.name }), el('span', { class: 'bar' }, el('i', { style: `width:${percentWidth(x.value / max)};background:${x.color}` })), el('span', { class: 'v' }, el('b', { textContent: bytes(x.value) }), el('small', { textContent: percent(x.value / total) }))))))); };
   const stats = d.files ? el('div', { class: 'two even' }, bars('kind', 'box', 'studyKinds', s.cats.map((c, i) => ({ name: t(c.name), value: c.value, color: `var(--c${i})`, go: () => { S.only = i; leaveCheck('largest'); } })).filter((c) => c.value).sort((a, b) => b.value - a.value)),
     bars('age', 'clock', 'studyAges', s.buckets.map((b, i) => ({ name: t('age' + i), value: b.value, color: `var(--a${i})`, go: () => leaveCheck('ages') })))) : null;
@@ -564,7 +579,7 @@ function timeline(past) {
   if (past.length < 2) return el('section', { class: 'heap history' }, head, el('p', { class: 'hint', textContent: t('historyFirst') }));
   const path = 'M' + at.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L');
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svgEl('defs', {}, svgEl('linearGradient', { id: 'fade', x1: 0, y1: 0, x2: 0, y2: 1 }, svgEl('stop', { offset: 0, class: 'top' }), svgEl('stop', { offset: 1, class: 'end' }))), svgEl('path', { class: 'area', fill: 'url(#fade)', d: `${path}L${W} ${H}L0 ${H}Z` }), svgEl('path', { class: 'line', d: path, 'vector-effect': 'non-scaling-stroke' }));
-  const dots = past.map((e, i) => { const text = t('usedThen', bytes(used[i])), day = date(e.t / 1000); return el('button', { class: 'point', 'data-key': 'day' + i, 'aria-label': day + ': ' + text, style: `left:${at[i][0] / W * 100}%;top:${at[i][1] / H * 100}%`, onmousemove: (ev) => tooltip(ev, day, text), onmouseleave: () => tooltip() }); });
+  const dots = past.map((e, i) => { const text = t('usedThen', bytes(used[i])), day = date(e.t / 1000); return el('button', { class: 'point', 'data-key': 'day' + i, 'aria-label': day + ': ' + text, style: `left:${at[i][0] / W * 100}%;top:${at[i][1] / H * 100}%`, onmousemove: (ev) => tooltip(ev, day, text), onmouseleave: () => tooltip(), onfocus: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); tooltip({ clientX: b.right, clientY: b.top }, day, text); }, onblur: () => tooltip() }); });
   const diff = changes(past.at(-2), past.at(-1));
   return el('section', { class: 'heap history' }, head, el('div', { class: 'plot' }, svg, ...dots), el('div', { class: 'ends' }, el('span', {}, el('b', { textContent: bytes(used[0]) }), ' ' + date(t0 / 1000)), el('span', {}, el('b', { textContent: bytes(used.at(-1)) }), ' ' + date(past.at(-1).t / 1000))),
     diff.length ? el('ul', { class: 'diff' }, ...diff.map((c) => el('li', {}, el('i', { class: 'dot', style: `background:var(--c${c.cat})` }), t(CATEGORIES[c.cat]), el('b', { textContent: (c.by > 0 ? '+' : '−') + bytes(Math.abs(c.by)) })))) : null);
@@ -639,7 +654,7 @@ async function removeNow(permanent) {
   const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
   for (const d of gone) S.sel.delete(d.id);
   if (Array.isArray(S.dupes)) { const ids = new Set(gone.map((d) => d.id)); S.dupes = S.dupes.map((g) => { const files = g.files.filter((f) => !ids.has(f.id)); return { ...g, files, wasted: g.size * (files.length - 1) }; }).filter((g) => g.files.length > 1); }
-  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what())); S.cursor = -1; status(); refresh(false);
+  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what())); S.cursor = -1; status(); refresh(false).then(binNow);
 }
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
@@ -693,16 +708,83 @@ addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu'
 // Keys pressed in the menu are not for the list behind it. Only the shortcuts that open something else go through, and close it.
 $('#menu').addEventListener('keydown', (e) => { if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && /^[a-z,]$/i.test(e.key))) { $('#menu').hidden = true; return; } e.stopPropagation(); const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); });
 
-function dialog(cls, ...kids) { const d = $('#dialog'); MENU.hidden = true; if (d.contains(MENU)) document.body.append(MENU); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); }
+function dialog(cls, ...kids) { const d = $('#dialog'); MENU.hidden = true; if (d.contains(MENU)) document.body.append(MENU); if (d.open) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); d.showModal(); if ($('#toast').classList.contains('on')) raise(); }
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); speak(); });   // the event comes late: another dialog may be up already
-let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); bin = bin?.busy ? bin : null; if (binTurnOver) { binTurnOver = false; binNow(); } speak(); });   // the event comes late: another dialog may be up already
+// A notice is over everything, also over a dialog that opens later.
+function raise() { const n = $('#toast'); n.popover = 'manual'; if (n.matches(':popover-open')) n.hidePopover(); n.showPopover(); }
+let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; raise(); n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
 
 // ---------- vault ----------
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
 let vaultOk = false, vaultTimer, vaultFind = '', vaultDisk = null, vaultLater = null;   // vaultDisk: the tab of one disk, or null for all of them
 const MANY = 6;
 // The padlock in the bar has a dot while something from the vault can be seen.
+// ---------- the trash ----------
+// What is in the trash of every disk. `bin.on` has the paths that are chosen; what is chosen and not on screen counts too.
+let bin = null, binTurnOver = false, binTold = () => {}; host.on('trash-progress', (m) => binTold(m));
+const BIN_ROWS = 300, MONTH_AGO = 30 * 86400, HEAVY = 100 * 1048576;
+async function openTrash() {
+  if (S.deleting) return toast(t('deleteFirst'));
+  const mine = bin = { on: new Set(), disk: null, sort: 'alloc', down: true };
+  const box = waitBox(t('binReading'), 130); dialog('trashbin', box);
+  try { Object.assign(mine, await ask('trash')); } catch (e) { if (mine === bin && box.isConnected) { closeDialog(); toast(reason(e)); } return; }
+  if (mine === bin && box.isConnected) drawTrash();
+}
+const inBin = () => bin.items.filter((d) => !bin.disk || d.disk === bin.disk), weigh = (l) => l.reduce((a, d) => a + d.alloc, 0);
+function drawTrash(first = true) {
+  const list = inBin(), now = Date.now() / 1000, disks = [...new Set(bin.items.map((d) => d.disk))].sort(), can = info.platform !== 'darwin';
+  const outside = () => el('button', { class: 'plain first', onclick: () => host.call('open-bin') }, icon('open'), t(info.platform === 'darwin' ? 'binFinder' : 'binOutside'));
+  const shut = () => el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog });
+  if (!bin.items.length) {
+    const no = bin.denied.length > 0, end = shut(); dialog('trashbin none', farewell(false, false), el('h2', { textContent: t(no ? 'binDenied' : 'binEmpty') }), el('p', { textContent: t(no ? (info.platform === 'darwin' ? 'binDeniedMac' : 'binDeniedText') : 'binEmptyText') }), el('div', { class: 'end' }, outside(), end)); return end.focus();
+  }
+  const dated = bin.items.some((d) => d.when), plain = dated ? '' : ' undated';   // macOS does not say when
+  const total = weigh(list) || 1, cats = CATEGORIES.map((name, i) => ({ name, i, value: list.reduce((a, d) => a + d.cats[i], 0) })).filter((c) => c.value).sort((a, b) => b.value - a.value);
+  const key = { alloc: (d) => d.alloc, when: (d) => d.when }[bin.sort], order = (a, b) => ((key ? key(a) - key(b) : a.name.localeCompare(b.name, undefined, { numeric: true })) || a.path.localeCompare(b.path)) * (bin.down ? -1 : 1);
+  const shown = list.toSorted(order).slice(0, BIN_ROWS), most = Math.max(1, ...list.map((d) => d.alloc));
+  const picks = [['checkAll', list], ['binOld', list.filter((d) => d.when && now - d.when > MONTH_AGO)], ['binHeavy', list.filter((d) => d.alloc >= HEAVY)]].filter(([, l], i) => l.length && (!i || l.length < list.length));
+  const boxes = shown.map((d) => el('input', { type: 'checkbox', checked: bin.on.has(d.path), 'aria-label': d.name, onchange: (e) => { if (e.currentTarget.checked) bin.on.add(d.path); else bin.on.delete(d.path); fresh(); } }));
+  const chosen = () => bin.items.filter((d) => bin.on.has(d.path)), quick = picks.map(([name, l]) => el('button', { onclick: () => { const all = l.every((d) => bin.on.has(d.path)); for (const d of l) if (all) bin.on.delete(d.path); else bin.on.add(d.path); fresh(); } }, t(name), el('span', { textContent: bytes(weigh(l)) })));
+  const back = can && el('button', { class: 'plain', onclick: () => actTrash('restore', chosen().filter((d) => d.from)) }), gone = el('button', { class: 'danger', onclick: () => askErase(chosen()) });
+  const fresh = () => {
+    const l = chosen(), home = l.filter((d) => d.from); shown.forEach((d, i) => { boxes[i].checked = bin.on.has(d.path); });
+    picks.forEach(([, p], i) => quick[i].setAttribute('aria-pressed', String(p.every((d) => bin.on.has(d.path)))));
+    gone.disabled = !l.length; gone.replaceChildren(icon('trash'), l.length ? t('binErase', num(l.length), bytes(weigh(l))) : t('erase'));
+    if (back) { back.disabled = !home.length; back.replaceChildren(icon('restore'), home.length ? t('binRestoreN', num(home.length)) : t('binRestore')); }
+  };
+  const head = (id, text) => el('button', { class: id, 'aria-label': t(text) + (bin.sort === id ? ', ' + t(bin.down ? 'sortedDown' : 'sortedUp') : ''), onclick: () => { bin.down = bin.sort === id ? !bin.down : id !== 'name'; bin.sort = id; redraw('.heads .' + id); } }, t(text), bin.sort === id && icon('down', bin.down ? 'i' : 'flip'));
+  const redraw = (at) => { const y = $('#dialog ul')?.scrollTop ?? 0; drawTrash(false); $('#dialog ul').scrollTop = at ? 0 : y; $('#dialog ' + (at ?? 'ul input'))?.focus({ preventScroll: true }); };
+  const kids = [
+    el('header', {}, el('div', {}, el('h2', { textContent: t('binTitle') }), el('p', { textContent: t('items', num(list.length)) + '. ' + t('binText') })), el('strong', { textContent: bytes(weigh(list)) })),
+    disks.length > 1 && el('div', { class: 'sides', role: 'group', 'aria-label': t('binDisks') }, ...[null, ...disks].map((d, i) => el('button', { class: 'd' + i, 'aria-pressed': String(bin.disk === d), onclick: () => { bin.disk = d; bin.on.clear(); redraw('.sides .d' + i); } }, d === null ? t('binAll') : d === '/' ? t('binMain') : base(d), el('span', { textContent: bytes(weigh(bin.items.filter((x) => !d || x.disk === d))) })))),
+    cats.length > 0 && el('div', { class: 'mix' }, el('div', { class: 'bar', 'aria-hidden': 'true' }, ...cats.map((c) => el('i', { style: `flex:${c.value / total};background:var(--c${c.i})` }))), el('ul', { class: 'key' }, ...cats.slice(0, 5).map((c) => el('li', {}, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: bytes(c.value) }))))),
+    el('div', { class: 'quick', role: 'group', 'aria-label': t('binQuick') }, ...quick),
+    el('div', { class: 'heads' + plain }, head('name', 'binWhat'), dated && head('when', 'binWhen'), head('alloc', 'binWeight')),
+    el('ul', { class: 'things' + plain }, ...shown.map((d, i) => el('li', { style: `--part:${percentWidth(d.alloc / most)}` }, el('label', { title: d.from ?? d.path }, boxes[i], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), (d.from || can || d.dir) && el('small', { textContent: d.from ? d.from.slice(0, -d.name.length).replace(/(.)[\\/]$/, '$1') : can ? t('binNowhere') : t('filesN', num(d.files)) })), dated && el('span', { class: 'when', textContent: d.when ? date(d.when) : '–' }), el('b', { class: 'size', textContent: bytes(d.alloc) }))))),
+    list.length > shown.length && el('p', { class: 'hint', textContent: t('truncated', num(list.length - shown.length)) }),
+    bin.denied.length > 0 && el('p', { class: 'hint', textContent: t(info.platform === 'darwin' ? 'binPartMac' : 'binDeniedText') }),
+    el('div', { class: 'end' }, outside(), shut(), back, gone)];
+  if (first) dialog('trashbin', ...kids); else $('#dialog').replaceChildren(...kids.filter(Boolean));
+  fresh(); if (first) (quick[0] ?? gone).focus();
+}
+function askErase(list) {
+  if (!list.length) return; const art = farewell(list.some((d) => d.dir), true), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: () => drawTrash() });
+  dialog('bye forever', art, el('h2', { textContent: t('eraseQ', list.length === 1 ? list[0].name : t('items', num(list.length))) }), el('strong', { class: 'freed', textContent: bytes(weigh(list)) }), el('p', { textContent: t('eraseText') }),
+    el('div', { class: 'names' }, ...list.slice(0, 50).flatMap((d) => [d.from ?? d.name, el('br')]), list.length > 50 ? t('truncated', num(list.length - 50)) : ''), el('div', { class: 'end' }, no, el('button', { class: 'danger', textContent: t('erase'), onclick: () => actTrash('erase', list) }))); no.focus();
+}
+async function actTrash(verb, list) {
+  if (!list.length || bin.busy) return; const mine = bin; mine.busy = true; binTurnOver = true;
+  const note = el('p', { role: 'status', textContent: t(verb === 'erase' ? 'binErasing' : 'binRestoring', num(0), num(list.length)) }), box = el('div', { class: 'wait' }, loader(130), note);
+  binTold = (m) => { note.textContent = t(verb === 'erase' ? 'binErasing' : 'binRestoring', num(m.done), num(m.total)); }; dialog('trashbin', box);
+  let res; try { res = await host.call('trash-act', { verb, items: list.map((d) => ({ path: d.path, from: d.from })) }); } catch { res = list.map(() => ({ ok: false })); } finally { binTold = () => {}; mine.busy = false; }
+  const done = list.filter((_, i) => res[i].ok), paths = new Set(done.map((d) => d.path)), bad = list.length - done.length;
+  mine.items = mine.items.filter((d) => !paths.has(d.path)); for (const p of paths) mine.on.delete(p); if (mine.disk && !mine.items.some((d) => d.disk === mine.disk)) mine.disk = null;
+  if (verb === 'restore' && done.length) visitStale();
+  const inside = verb === 'restore' && S.rootPath && res.some((r) => r.ok && r.to.startsWith(S.rootPath));
+  toast(bad ? t(verb === 'erase' ? 'binEraseFailed' : 'binRestoreFailed', num(bad)) : t(verb === 'erase' ? 'binErased' : 'binRestored', num(done.length), bytes(weigh(done))) + (inside ? ' ' + t('binRescan') : ''));
+  if (mine === bin && box.isConnected) drawTrash(); else if (!$('#dialog').open) { binTurnOver = false; binNow(); }
+}
 function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
 async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
 function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
@@ -1076,7 +1158,7 @@ async function speak() {
 function applyConfig(animate = true) {
   setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
-  $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
+  $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
   $('#viewtabs').ariaLabel = t('viewsLabel');
@@ -1090,7 +1172,7 @@ function applyConfig(animate = true) {
   if (animate || !vols.length) return goHome();
   drawRecent(); return drawDisks(vols);
 }
-$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#bin').append(icon('trash')); $('#bin').onclick = openTrash; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 for (const [id, view] of MODE_BUTTONS) $('#' + id).onclick = () => showAs(view);
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
 $('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
@@ -1107,6 +1189,7 @@ addEventListener('keydown', async (e) => {
   if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { e.preventDefault(); return diskMenu(); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 't') { e.preventDefault(); return e.repeat ? undefined : openTrash(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'n') { e.preventDefault(); if (S.rootPath && !e.repeat) makeFolder(S.focus); return; }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();

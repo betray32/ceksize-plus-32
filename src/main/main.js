@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { protectedReason, ambiguous, literal, realPlace } from './protect.js';
@@ -15,6 +16,7 @@ import { macMenu } from './menu.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
 import { volumes } from '../engine/volumes.js';
+import * as trash from '../engine/trash.js';
 
 const here = import.meta.dirname;
 const UI = path.join(here, '..', 'ui');
@@ -158,7 +160,7 @@ on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.
 on('history', ({ root, ...look }, w) => { if (path.resolve(String(root)) !== w.root) throw new Error('not on screen'); return new History(path.join(app.getPath('userData'), 'history.json')).add(w.root, look); });
 on('new-window', () => { createWindow(); });
 on('copy', (text) => clipboard.writeText(String(text)));
-on('open-bin', () => { if (process.platform === 'win32') spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });
+on('open-bin', () => { if (process.platform !== 'win32') return shell.openPath(path.join(app.getPath('home'), process.platform === 'darwin' ? '.Trash' : '.local/share/Trash/files')); spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
 on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
 // Null when the folder was made, or why not.
@@ -186,6 +188,23 @@ on('delete', async ({ paths, permanent }, w) => {
   }
   return out;
 });
+// Only what is in the trash can be put back or erased from here. One at a time for all the windows, so none acts twice on the same thing.
+let binBusy = false;
+on('trash-act', async ({ verb, items }, w) => {
+  const act = { restore: trash.restore, erase: trash.erase }[verb]; if (!act || !Array.isArray(items)) throw new Error('unknown');
+  if (binBusy) throw new Error('busy'); binBusy = true; const out = []; let last = 0;
+  try {
+    const places = trash.bins((await volumes()).map((v) => v.path));
+    for (const { path: p, from } of items) {
+      try { out.push({ ok: true, to: await act(String(p), from, places) }); } catch (e) { out.push({ ok: false, error: e.message }); }
+      if (Date.now() - last > 100 && !w.win.isDestroyed()) { last = Date.now(); w.win.webContents.send('trash-progress', { done: out.length, total: items.length }); }
+    }
+  } finally { binBusy = false; }
+  if (process.platform === 'win32') binIcon();
+  return out;
+});
+// Full or empty, as the desktop draws it.
+function binIcon() { try { createRequire(import.meta.url)('koffi').load('shell32.dll').func('void __stdcall SHUpdateRecycleBinIcon()')(); } catch { /* only a drawing */ } }
 // ---------- vault ----------
 // Open only for the window that gave the password, and only for a few minutes without use.
 let vault;

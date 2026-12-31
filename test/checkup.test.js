@@ -37,6 +37,7 @@ test('the checkup finds what can go, each thing once and only where it is a left
   const s = MAC(), r = run(s);
   assert.deepEqual(names(r, 'caches'), ['Safari', 'app']); assert.deepEqual(names(r, 'dev'), ['P1', 'target', '_cacache', 'node_modules']); assert.deepEqual(names(r, 'bin'), ['.Trash']);
   assert.deepEqual(names(r, 'installers'), ['App.dmg']); assert.deepEqual(names(r, 'downloads'), ['Course', 'old.zip']); assert.deepEqual(names(r, 'backups'), ['phone']); assert.deepEqual(names(r, 'old'), ['trip.mov']);
+  assert.equal(Math.round(r.stale / MB), 5252);   // trip.mov, App.dmg and small.txt: nothing of the system, of a program or of a library
   const all = r.groups.flatMap((g) => g.items.map((i) => i.path)); assert.equal(new Set(all).size, all.length); for (const a of all) assert.ok(!all.some((b) => b !== a && b.startsWith(a + '/')), a);
   assert.equal(r.safe + r.review, r.groups.reduce((a, g) => a + g.items.reduce((x, i) => x + i.alloc, 0), 0)); assert.ok(r.safe + r.review <= r.total);
   assert.deepEqual(r.groups.map((g) => g.safe), r.groups.map((g) => g.safe).toSorted((a, b) => b - a), 'the safe ones first');

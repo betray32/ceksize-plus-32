@@ -1,6 +1,8 @@
 // Entry point of the engine process: one per window, so a huge scan never blocks the interface.
 // Talks to the page over a MessagePort: { id, method, args } in, { id, result | error } or { event } out.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { once } from 'node:events';
 import { scan } from './scanner.js';
 import * as layouts from './layouts.js';
@@ -8,6 +10,7 @@ import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
 import { checkup } from './checkup.js';
 import { volumes, watchDisks } from './volumes.js';
+import { list as listTrash } from './trash.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
@@ -50,6 +53,15 @@ const methods = {
     const job = sizing = scan(path, { threads: 4, exclude }), r = await job.done;
     if (sizing === job) sizing = null;
     return r.cancelled ? null : totals(r.store);
+  },
+  // What is in the trash of every disk.
+  trash: async () => listTrash((await volumes()).map((v) => v.path)),
+  // What the trash of a disk weighs now: it changes without a scan. Null if that disk keeps none here.
+  async bin({ root }) {
+    const home = os.homedir(), at = process.platform === 'win32' ? path.join(root, '$Recycle.Bin') : path.join(home, process.platform === 'darwin' ? '.Trash' : '.local/share/Trash');
+    if (process.platform !== 'win32' && path.resolve(root) !== '/') return null;
+    try { fs.readdirSync(at); } catch { return null; }
+    return (await scan(at, { threads: 2 }).done).store.alloc[0];
   },
   stopMeasure() { sizing?.cancel(); sizing = null; },
   stop() { running?.cancel(); },

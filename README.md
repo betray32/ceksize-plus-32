@@ -23,6 +23,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Analyzes the disk.** *Analyze* gives it a score, says what to do first, and shows its file types, their age, what weighs the most, and how it has filled up since the last time.
 - **Cleans up.** *Optimize* shows what could go: caches, leftovers of projects, the trash, installers, old downloads, old backups and big files untouched for a year. What is made again by itself is kept apart from what you should look at first, and nothing goes without asking.
 - **Finds duplicates** by comparing content, not names. Hard links are recognised, because deleting one frees nothing.
+- **Looks inside the trash.** What it holds on every disk, where each thing was, when it was thrown away and what it weighs. Restore or erase only what you choose. On macOS it needs Full Disk Access, and things are put back from Finder.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, words, or any mix of them.
 - **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you enter your password.
@@ -75,6 +76,7 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Ctrl+D | Always open with this diagram |
 | Ctrl+I | Analyze the folder on screen |
 | Ctrl+E | Optimize: what could go from the folder on screen |
+| Ctrl+T | The trash of every disk |
 | Space, Ctrl+Enter | Preview, show in folder |
 | Ctrl+A, Ctrl+C | Select all, copy path |
 | Delete, Shift+Delete | Move to trash, delete permanently |

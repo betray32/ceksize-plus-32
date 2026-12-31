@@ -40,6 +40,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
     const g = groups.get(key) ?? { key, safe: SAFE.has(key), total: 0, count: 0, ids: [] }; groups.set(key, g);
     g.total += store.alloc[i]; g.count++; g.ids.push(i);
   };
+  let stale = 0;   // what the person has not changed for a year: programs and the system do not count
   const kids = (i) => store.children(i).filter((c) => !(store.flags[c] & F_LINK));
   const days = (i) => (now - store.newest[i]) / DAY;
 
@@ -59,7 +60,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
     for (const c of list) {
       if (!(store.flags[c] & F_DIR)) {
         if (!free) continue;
-        const size = store.alloc[c], age = days(c);
+        const size = store.alloc[c], age = days(c); if (age >= LIMITS.oldDays) stale += size;
         if (inDownloads && INSTALLERS.has(store.exts[store.ext[c]])) put('installers', c);
         else if (inDownloads && size >= LIMITS.download && age >= LIMITS.downloadDays) put('downloads', c);
         else if (size >= LIMITS.old && age >= LIMITS.oldDays) put('old', c);
@@ -78,7 +79,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
   const withPath = (i) => ({ ...describe(store, i), path: store.path(i) }), heavy = (a, b) => store.alloc[b] - store.alloc[a] || a - b;
   const out = [...groups.values()].map(({ ids, ...g }) => ({ ...g, items: ids.sort(heavy).slice(0, limit).map(withPath) })).sort((a, b) => b.safe - a.safe || b.total - a.total);
   const sum = (safe) => out.reduce((a, g) => a + (g.safe === safe ? g.total : 0), 0);
-  return { total: store.alloc[dir], safe: sum(true), review: sum(false), groups: out, most: heaviestPlaces(store, dir).map(withPath), ...lightest(store, dir, withPath) };
+  return { total: store.alloc[dir], stale, safe: sum(true), review: sum(false), groups: out, most: heaviestPlaces(store, dir).map(withPath), ...lightest(store, dir, withPath) };
 }
 
 // The places that explain the weight. A folder that is only the way to a heavier one gives its place to what it holds,

@@ -12,10 +12,10 @@ export function health({ free, total, safe, review }) {
 }
 
 // What gives back the most space goes first. Then, what only explains the weight: old files, and a kind that takes half of it.
-export function advise({ groups, buckets, cats, total }, n = 4) {
+export function advise({ groups, stale, cats, total }, n = 4) {
   const out = groups.map((g) => ({ key: g.key, bytes: g.total, safe: g.safe, go: 'group' })).sort((a, b) => b.bytes - a.bytes).slice(0, n);
-  const old = buckets.slice(3).reduce((a, b) => a + b.value, 0), top = cats.reduce((a, c, i) => (c.value > cats[a].value ? i : a), 0);
-  if (!groups.some((g) => g.key === 'old') && old >= GB && old >= total * 0.25) out.push({ key: 'ages', bytes: old, go: 'ages' });
+  const top = cats.reduce((a, c, i) => (c.value > cats[a].value ? i : a), 0);
+  if (!groups.some((g) => g.key === 'old') && stale >= GB && stale >= total * 0.25) out.push({ key: 'ages', bytes: stale, go: 'ages' });
   if (cats[top].value >= GB && cats[top].value >= total * 0.5) out.push({ key: 'kind', cat: top, bytes: cats[top].value, go: 'kind' });
   return out;
 }
