@@ -35,8 +35,12 @@ export function readInfo(text, top) {
   try { p = from ? path.posix.resolve(top, decodeURIComponent(from.trim())) : null; } catch { /* not written as it should */ }
   return { from: p, when: when > 0 ? when / 1000 : 0 };
 }
-const noteOf = (bin, name) => (process.platform === 'win32' ? path.join(bin.at, '$I' + name.slice(2)) : bin.notes ? path.join(bin.notes, name + '.trashinfo') : null);
-const isThing = (name) => (process.platform === 'win32' ? /^\$R/i.test(name) : name !== '.DS_Store' && name !== '.localized');
+const WIN = process.platform === 'win32', noted = (name) => /^\$R/i.test(name);
+const noteOf = (bin, name) => (WIN ? (noted(name) ? path.join(bin.at, '$I' + name.slice(2)) : null) : bin.notes ? path.join(bin.notes, name + '.trashinfo') : null);
+// Programs also leave things there without a note: Git for Windows moves what it erases while it is in use. Explorer does not show them, but they weigh.
+const isThing = (name) => (WIN ? !/^(\$I.*|desktop\.ini)$/i.test(name) : name !== '.DS_Store' && name !== '.localized');
+// They have letters that no font can draw, in place of the plain ones.
+const readable = (name) => name.replace(/[\uf700-\uf77f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xf700)).replace(/[\0-\x1f\x7f]/g, '');
 async function about(bin, name) {
   const at = noteOf(bin, name); if (!at) return { from: null, when: 0 };
   try { return (process.platform === 'win32' ? readNote(await fs.promises.readFile(at)) : readInfo(await fs.promises.readFile(at, 'utf8'), bin.top)) ?? { from: null, when: 0 }; } catch { return { from: null, when: 0 }; }
@@ -52,7 +56,7 @@ export async function list(roots, places = bins(roots)) {
     for (const [k, i] of things.entries()) {
       const name = s.name(i), note = notes[k]; if (process.platform === 'win32' && !note.from && !s.alloc[i]) continue;   // what is left of one already emptied
       const dir = s.isDir(i), cats = dir ? kinds(s, i).cats.map((c) => c.value) : CATEGORIES.map((_, c) => (c === s.cat[i] ? s.alloc[i] : 0));
-      items.push({ path: path.join(bin.at, name), disk: bin.disk, name: note.from ? path.basename(note.from) : name, from: note.from, when: note.when, dir, files: dir ? s.files[i] : 1, size: s.size[i], alloc: s.alloc[i], cat: s.cat[i], cats });
+      items.push({ path: path.join(bin.at, name), disk: bin.disk, name: note.from ? path.basename(note.from) : WIN ? readable(name) : name, stray: WIN && !noted(name), from: note.from, when: note.when, dir, files: dir ? s.files[i] : 1, size: s.size[i], alloc: s.alloc[i], cat: s.cat[i], cats });
     }
   }));
   return { items: items.sort((a, b) => b.alloc - a.alloc || a.path.localeCompare(b.path)), denied };

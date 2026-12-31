@@ -43,10 +43,11 @@ test('the history keeps one look a day for each disk, and survives a broken file
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 test('the trash of a disk is weighed again without a scan', async () => {
-  const { handle } = await import('../src/engine/process.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-bin-')), bin = async () => { const r = await handle({ id: 1, method: 'bin', args: { root: dir } }); assert.equal(r.error, undefined); return r.result; };
+  const { handle } = await import('../src/engine/process.js'), { bins } = await import('../src/engine/trash.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-bin-')), bin = async () => { const r = await handle({ id: 1, method: 'bin', args: { root: dir } }); assert.equal(r.error, undefined); return r.result; };
   try {
     assert.equal(await bin(), null); if (process.platform !== 'win32') return;   // elsewhere it is in the home folder
-    const inside = path.join(dir, '$Recycle.Bin', 'S-1'); fs.mkdirSync(inside, { recursive: true }); assert.equal(await bin(), 0);
+    const other = path.join(dir, '$Recycle.Bin', 'S-1'), inside = bins([dir])[0].at; fs.mkdirSync(other, { recursive: true }); fs.writeFileSync(path.join(other, 'theirs'), Buffer.alloc(1 << 20, 1)); assert.equal(await bin(), 0);   // the trash window does not show that of another account
+    fs.mkdirSync(inside); assert.equal(await bin(), 0);
     fs.writeFileSync(path.join(inside, 'a'), Buffer.alloc(3 << 20, 1)); assert.ok(await bin() >= 3 << 20);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

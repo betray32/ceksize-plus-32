@@ -136,7 +136,7 @@ function visitBar() {
 }
 async function leaveVisit() {
   if (!visit) return; if (S.deleting) return toast(t('deleteFirst'));
-  closeCheck(); const { from } = visit; visit = null; if (!from) return goHome();
+  closeCheck(); S.next = null; const { from } = visit; visit = null; if (!from) return goHome();
   const token = S.token = {};
   if (from.whole) {
     const recent = await host.call('scanned', from.root), root = recent && await ask('back'); if (token !== S.token) return;
@@ -311,7 +311,7 @@ async function drawLists() {
   } else if (S.tab === 'ages') {
     const r = await ask('ages', { id, metric }); if (stale()) return;
     const max = Math.max(...r.buckets.map((b) => b.value), 1);
-    const bars = el('div', { class: 'bars' }, ...r.buckets.map((b, i) => el('div', { onmousemove: (e) => tooltip(e, t('age' + i), `${show(b.value)}, ${t('filesN', num(b.files))}`), onmouseleave: () => tooltip() }, el('span', { textContent: t('age' + i) }), el('span', {}, el('i', { style: `width:${percentWidth(b.value / max)};background:var(--a${i})` })), el('span', { textContent: show(b.value) }))));
+    const bars = el('div', { class: 'bars' }, ...r.buckets.map((b, i) => el('div', { onmousemove: (e) => tooltip(e, t('age' + i), `${show(b.value)}, ${t('filesN', num(b.files))}`), onmouseleave: () => tooltip() }, el('span', { textContent: t('age' + i) }), el('span', {}, b.value > 0 && el('i', { style: `width:${percentWidth(b.value / max)};background:var(--a${i})` })), el('span', { textContent: show(b.value) }))));
     frame('flat', flatCols(), [bars, el('div', { class: 'sub', textContent: t('oldFiles') })]); fill(r.old);
   } else if (S.tab === 'empties') { if (S.scanning) return message(t('scanning'), true); await flat(ask('empties', { id }), t('noEmpties')); } else if (S.tab === 'dupes') {
     if (S.scanning) return message(t('scanning'), true);
@@ -600,7 +600,7 @@ function studyPage(r, s, past, places, live) {
   const list = advise({ groups: r.groups, stale: r.stale, cats: s.cats, total: r.total });
   const row = (a) => { const group = a.go === 'group', title = group ? t('g_' + a.key) : a.go === 'ages' ? t('adviceAges') : t('adviceKind', t(CATEGORIES[a.cat]), percent(a.bytes / total)); return el('li', {}, el('button', { 'data-key': 'do-' + a.key, onclick: () => does[a.go](a) }, el('i', { class: 'tile' }, icon(group ? GROUPS[a.key] : a.go === 'ages' ? 'clock' : 'up')), el('span', { class: 'what' }, el('b', { textContent: title }), el('small', { textContent: t(group ? 'g_' + a.key + 'Why' : a.go === 'ages' ? 'adviceAgesWhy' : 'adviceKindWhy') })), group ? el('span', { class: 'level ' + (a.safe ? 'sure' : 'review') }, icon(a.safe ? 'check' : 'eye'), t(a.safe ? 'levelSafe' : 'levelReview')) : el('span'), el('b', { class: 'size', textContent: bytes(a.bytes) }), icon('chevron', 'turn'))); };
   const advice = el('section', { class: 'advice' }, el('h3', { textContent: t('advice') }), list.length ? el('ol', {}, ...list.map(row)) : el('p', { class: 'hint', textContent: t(h && h.level !== 'good' ? 'adviceFull' : 'adviceNone') }));
-  const bars = (key, art, title, rows) => { const max = Math.max(1, ...rows.map((x) => x.value)); return el('section', { class: 'heap shares' }, el('h3', {}, icon(art), t(title)), el('ol', {}, ...rows.map((x, i) => el('li', {}, el('button', { 'data-key': key + i, onclick: x.go }, el('i', { class: 'dot', style: `background:${x.color}` }), el('span', { class: 'nm', textContent: x.name }), el('span', { class: 'bar' }, el('i', { style: `width:${percentWidth(x.value / max)};background:${x.color}` })), el('span', { class: 'v' }, el('b', { textContent: bytes(x.value) }), el('small', { textContent: percent(x.value / total) }))))))); };
+  const bars = (key, art, title, rows) => { const max = Math.max(1, ...rows.map((x) => x.value)); return el('section', { class: 'heap shares' }, el('h3', {}, icon(art), t(title)), el('ol', {}, ...rows.map((x, i) => el('li', {}, el('button', { 'data-key': key + i, onclick: x.go }, el('i', { class: 'dot', style: `background:${x.color}` }), el('span', { class: 'nm', textContent: x.name }), el('span', { class: 'bar' }, x.value > 0 && el('i', { style: `width:${percentWidth(x.value / max)};background:${x.color}` })), el('span', { class: 'v' }, el('b', { textContent: bytes(x.value) }), el('small', { textContent: percent(x.value / total) }))))))); };
   const stats = d.files ? el('div', { class: 'two even' }, bars('kind', 'box', 'studyKinds', s.cats.map((c, i) => ({ name: t(c.name), value: c.value, color: `var(--c${i})`, go: () => { S.only = i; leaveCheck('largest'); } })).filter((c) => c.value).sort((a, b) => b.value - a.value)),
     bars('age', 'clock', 'studyAges', s.buckets.map((b, i) => ({ name: t('age' + i), value: b.value, color: `var(--a${i})`, go: () => leaveCheck('ages') })))) : null;
   const weights = r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null;
@@ -634,14 +634,14 @@ async function picked() {
   const d = list[0]; let p; try { [p] = await pathsOf(list); } catch { return; }
   if (mine !== S.pk) return;
   tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => reveal(d)));
-  box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d) })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
+  box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d), onerror: (e) => e.currentTarget.remove() })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
 }
 const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(t(err === 'name' ? 'oddName' : 'openFailed', d.name)); };
 const reveal = async (d) => { const [p] = await pathsOf([d]); if (await host.call('reveal', p) === 'name') toast(t('oddName', d.name)); };
 async function preview(d) {
   if (d.dir) return; const [p] = await pathsOf([d]), url = previewUrl(p); let body;
   if (online(d)) body = el('p', { textContent: t('noPreview') });
-  else if (IMG.test(d.name)) body = el('img', { src: url, alt: d.name });
+  else if (IMG.test(d.name)) body = el('img', { src: url, alt: d.name, onerror: (e) => e.currentTarget.replaceWith(el('p', { textContent: t('noPreview') })) });
   else if (VID.test(d.name)) body = el('video', { src: url, controls: true, autoplay: true });
   else if (AUD.test(d.name)) body = el('audio', { src: url, controls: true, autoplay: true });
   else if (TXT.test(d.name)) body = el('pre', { textContent: await (await fetch(url, { headers: { range: 'bytes=0-200000' } })).text() });
@@ -795,7 +795,7 @@ function drawTrash(first = true) {
     cats.length > 0 && el('div', { class: 'mix' }, el('div', { class: 'bar', 'aria-hidden': 'true' }, ...cats.map((c) => el('i', { style: `flex:${c.value / total};background:var(--c${c.i})` }))), el('ul', { class: 'key' }, ...cats.slice(0, 5).map((c) => el('li', {}, el('i', { class: 'dot', style: `background:var(--c${c.i})` }), t(c.name), el('span', { textContent: bytes(c.value) }))))),
     el('div', { class: 'quick', role: 'group', 'aria-label': t('binQuick') }, ...quick),
     el('div', { class: 'heads' + plain }, head('name', 'binWhat'), dated && head('when', 'binWhen'), head('alloc', 'binWeight')),
-    el('ul', { class: 'things' + plain }, ...shown.map((d, i) => el('li', { style: `--part:${percentWidth(d.alloc / most)}` }, el('label', { title: d.from ?? d.path }, boxes[i], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), (d.from || can || d.dir) && el('small', { textContent: d.from ? d.from.slice(0, -d.name.length).replace(/(.)[\\/]$/, '$1') : can ? t('binNowhere') : t('filesN', num(d.files)) })), dated && el('span', { class: 'when', textContent: d.when ? date(d.when) : '–' }), el('b', { class: 'size', textContent: bytes(d.alloc) }))))),
+    el('ul', { class: 'things' + plain }, ...shown.map((d, i) => el('li', { style: `--part:${percentWidth(d.alloc / most)}` }, el('label', { title: d.from ?? d.path }, boxes[i], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), (d.from || can || d.dir) && el('small', { textContent: d.from ? d.from.slice(0, -d.name.length).replace(/(.)[\\/]$/, '$1') : can ? t(d.stray ? 'binStray' : 'binNowhere') : t('filesN', num(d.files)) })), dated && el('span', { class: 'when', textContent: d.when ? date(d.when) : '–' }), el('b', { class: 'size', textContent: bytes(d.alloc) }))))),
     list.length > shown.length && el('p', { class: 'hint', textContent: t('truncated', num(list.length - shown.length)) }),
     bin.denied.length > 0 && el('p', { class: 'hint', textContent: t(info.platform === 'darwin' ? 'binPartMac' : 'binDeniedText') }),
     el('div', { class: 'end' }, outside(), shut(), back, gone)];
@@ -1207,7 +1207,7 @@ function applyConfig(animate = true) {
   $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
-  $('#viewtabs').ariaLabel = t('viewsLabel');
+  $('#viewtabs').ariaLabel = t('viewsLabel'); $('#grip').ariaLabel = t('grip');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
   starView();
   const drop = (id, key, opts, label) => { const s = $(id); s.ariaLabel = label; s.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, textContent: l }))); s.value = cfg[key]; s.onchange = () => { S.sort = null; save({ [key]: s.value }); applyConfig(); }; };

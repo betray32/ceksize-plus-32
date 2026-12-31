@@ -62,13 +62,13 @@ export function paintBackdrop(ctx, left, top, w, h) {
   ctx.fillStyle = clear(css.panel, css.glass); ctx.fillRect(0, 0, w, h);
 }
 const widths = new Map();
-function fit(ctx, text, max) {
+function fit(ctx, text, max, least = 5) {
   if (max < 14) return '';
   const w = (s) => { const k = ctx.font + s; let v = widths.get(k); if (v === undefined) { if (widths.size > 20000) widths.clear(); widths.set(k, v = ctx.measureText(s).width); } return v; };
   if (w(text) <= max) return text;
   let lo = 0, hi = text.length;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (w(text.slice(0, m) + '…') <= max) lo = m; else hi = m - 1; }
-  return lo > 4 || (lo > 1 && lo >= text.length / 2) ? text.slice(0, lo) + '…' : '';
+  return lo >= least || (lo > 1 && lo >= text.length / 2) ? text.slice(0, lo) + '…' : '';
 }
 
 // ---------- transitions ----------
@@ -431,7 +431,7 @@ export function treeChart({ tree, kinds }, W, H, metric) {
         for (const o of items) if (!o.leaf) {
           const y = o.y + o.s * (o.k.dir ? 0.4 : 0.5) + 13, max = o.w - 10; if (max < 34) continue;
           // A long name gets narrower letters before it gets cut.
-          const text = (s, yy, px, weight, c, whole) => { ctx.font = font(px, weight); let l = fit(ctx, s, max); if (l !== s) { ctx.font = font(px, weight, 'semi-condensed'); l = fit(ctx, s, max); } if (!l || (whole && l !== s)) return; ctx.lineWidth = 5; ctx.strokeStyle = css.panel; outline(ctx, l, o.x, yy); ctx.fillStyle = c; write(ctx, l, o.x, yy); };
+          const text = (s, yy, px, weight, c, whole) => { ctx.font = font(px, weight); let l = fit(ctx, s, max); if (l !== s) { ctx.font = font(px, weight, 'semi-condensed'); l = fit(ctx, s, max, 2); } if (!l || (whole && l !== s)) return; ctx.lineWidth = 5; ctx.strokeStyle = css.panel; outline(ctx, l, o.x, yy); ctx.fillStyle = c; write(ctx, l, o.x, yy); };
           text(o.k.name, y, 12.5, 620, css.ink); text(show(o.k.value), y + 15, 11.5, 500, css.ink2, true);   // a size without its unit says nothing
         }
         if (tree.hidden) { ctx.font = font(11.5, 500); ctx.fillStyle = css.ink2; ctx.textAlign = 'left'; write(ctx, t('hiddenKids', num(tree.hidden)), 10, base0 + 20); ctx.textAlign = 'center'; }

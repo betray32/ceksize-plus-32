@@ -169,12 +169,14 @@ async function holdsNothing(p) {
 
 // Asks the disk about a few at a time, so that a slow one does not hold up the rest of the engine.
 export async function emptyFolders(store, dir, { limit = 5000, atOnce = 8 } = {}) {
+  // What the scan was told to leave closed stays closed, and so does all that holds it: on macOS, opening it would ask for permission.
+  const shut = new Set(); store.walk(dir, (i) => { if (store.flags[i] & F_DENIED) for (let p = i; p >= 0 && !shut.has(p); p = store.parent[p]) shut.add(p); });
   const queue = [], out = [], bare = (i) => store.isDir(i) && !store.files[i];
   store.walk(dir, (i) => { if (!bare(i)) return; queue.push(i); return false; });
   const look = async () => {
     while (queue.length && out.length < limit) {
       const i = queue.pop();
-      if (await holdsNothing(store.path(i))) out.push(i);
+      if (!shut.has(i) && await holdsNothing(store.path(i))) out.push(i);
       else queue.push(...store.children(i).filter(bare));   // part of it may still be empty
     }
   };

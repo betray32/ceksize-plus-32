@@ -57,3 +57,9 @@ test('erases only what is in the trash, and never what a link points to', async 
   await assert.rejects(erase(a.p, '/other', places)); assert.ok(fs.existsSync(a.p));
   await erase(a.p, a.from, places); assert.deepEqual(fs.readdirSync(at), []); await assert.rejects(erase(a.p, a.from, places), /gone/); assert.ok(fs.existsSync(path.join(keep, 'mine.txt')));
 });
+test('shows and erases what a program left there without a note, and never the files of the system', { skip: !WIN }, async (t) => {
+  const { places, put, at } = setup(t), a = put('AAA.txt', 'notes.txt', file(9000)), odd = path.join(at, '.\uf76d\uf773\uf779\uf7730001'); file(20000)(odd); for (const n of ['desktop.ini', '$IZZZ.txt']) file(9)(path.join(at, n));
+  const { items } = await list([], places); assert.deepEqual(items.map((i) => [i.name, i.stray, i.from]), [['.msys0001', true, null], ['notes.txt', false, a.from]]);
+  await assert.rejects(restore(odd, null, places), /no place/); await assert.rejects(erase(path.join(at, '$IZZZ.txt'), null, places), /not in the trash/);
+  await erase(odd, null, places); assert.deepEqual(fs.readdirSync(at).sort(), ['$IAAA.txt', '$IZZZ.txt', '$RAAA.txt', 'desktop.ini']);
+});

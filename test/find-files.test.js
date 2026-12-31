@@ -27,3 +27,10 @@ test('search finds by name whatever the letters, and empty folders are the outer
   // 'mixed' holds a file that the scan was told to leave out, so only the disk knows that it is not empty.
   assert.deepEqual((await q.emptyFolders(store, 0)).map((r) => r.name).sort(), ['empty', 'left', 'right']);
 });
+test('the search for empty folders leaves closed what the scan left closed', async (t) => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-guard-'))); t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  for (const d of ['Desktop/a', 'Music/Music', 'Music/Free', 'Free/x']) fs.mkdirSync(path.join(home, d), { recursive: true });
+  const { store } = await scan(home, { threads: 2, guard: ['Desktop', 'Music/Music'].map((d) => path.join(home, d)) }).done, opened = [], real = fs.promises.readdir;
+  t.mock.method(fs.promises, 'readdir', (p, o) => { opened.push(path.relative(home, p).replaceAll('\\', '/')); return real(p, o); });
+  assert.deepEqual((await q.emptyFolders(store, 0)).map((r) => r.path ?? r.name).length, 2); assert.deepEqual(opened.sort(), ['Free', 'Free/x', 'Music/Free']);
+});

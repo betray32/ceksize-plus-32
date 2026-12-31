@@ -10,7 +10,7 @@ import * as queries from './queries.js';
 import { duplicates } from './duplicates.js';
 import { checkup } from './checkup.js';
 import { volumes, watchDisks } from './volumes.js';
-import { list as listTrash } from './trash.js';
+import { bins, list as listTrash } from './trash.js';
 import { fullAccess, guarded } from './mac-guard.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
@@ -60,9 +60,9 @@ const methods = {
   trash: async () => listTrash((await volumes()).map((v) => v.path)),
   // What the trash of a disk weighs now: it changes without a scan. Null if that disk keeps none here.
   async bin({ root }) {
-    const home = os.homedir(), at = process.platform === 'win32' ? path.join(root, '$Recycle.Bin') : path.join(home, process.platform === 'darwin' ? '.Trash' : '.local/share/Trash');
-    if (process.platform !== 'win32' && path.resolve(root) !== '/') return null;
-    try { fs.readdirSync(at); } catch { return null; }
+    const home = os.homedir(), win = process.platform === 'win32', at = win ? bins([root])[0]?.at : path.join(home, process.platform === 'darwin' ? '.Trash' : '.local/share/Trash');
+    if (!at || (!win && path.resolve(root) !== '/')) return null;
+    try { fs.readdirSync(at); } catch (e) { return win && e.code === 'ENOENT' && fs.existsSync(path.dirname(at)) ? 0 : null; }   // this account has thrown nothing away on that disk
     return (await scan(at, { threads: 2 }).done).store.alloc[0];
   },
   stopMeasure() { sizing?.cancel(); sizing = null; },
