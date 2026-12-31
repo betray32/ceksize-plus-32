@@ -31,7 +31,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standar
 // ---------- settings ----------
 const DEFAULTS = {
   lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', defaultView: 'tree', colorBy: 'kind',
-  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, vaultView: 'list', recent: [],
+  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, vaultView: 'list', recent: [], macAsk: false,
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
@@ -280,6 +280,8 @@ on('integration', async (enable) => {
   if (typeof enable === 'boolean') await fileMenu(() => integration.set(enable, language()));
   return integration.status();
 });
+// Where the person gives Full Disk Access. The app cannot give it to itself.
+on('mac-access', () => process.platform === 'darwin' && shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'));
 on('elevate', async (_, w) => {
   if (process.platform !== 'win32') return false;
   // Values travel in the environment so that no folder name is ever parsed as PowerShell.

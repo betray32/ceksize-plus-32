@@ -3,10 +3,12 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { getLister, DIR, LINK } from './listers.js';
 import { fold } from '../shared/names.js';
+import { isLibrary } from './mac-guard.js';
 
 const counter = new Int32Array(workerData.counter);
 const sep = workerData.sep;
 const skip = new Set(workerData.skip);           // absolute paths, lower case
+const guard = new Set(workerData.guard);         // absolute paths, lower case
 const omit = new Set(workerData.omit);           // absolute paths, folded
 const exclude = new Set(workerData.exclude);     // names, lower case
 const { list, native } = getLister();
@@ -71,7 +73,8 @@ parentPort.on('message', (stack) => {
     const start = n;
     subdirs = [];
     base = dir.endsWith(sep) ? dir : dir + sep;
-    const status = skip.size && id !== 0 && skip.has(dir.toLowerCase()) ? 0 : list(dir, sink);   // it may have become another disk since it was found
+    const low = guard.size && id !== 0 ? dir.toLowerCase() : '';   // the folder that was asked for is always read
+    const status = low && (guard.has(low) || isLibrary(low)) ? 1 : skip.size && id !== 0 && skip.has(dir.toLowerCase()) ? 0 : list(dir, sink);   // it may have become another disk since it was found
     const count = n - start;
     const first = count ? Atomics.add(counter, 0, count) : 0;
     dirs.push(id, first, count, status);

@@ -72,6 +72,8 @@ async function patiently(promise) { const timer = setTimeout(() => { if (!S.scan
 // ---------- scanning ----------
 const events = {
   progress(m) {
+    const seen = m.root.files + m.root.dirs; if (seen !== S.seen) { S.seen = seen; S.since = Date.now(); if (S.waits) { S.waits = false; $('#notice').hidden = true; } }
+    else if (info.platform === 'darwin' && !S.waits && Date.now() - S.since > 3000) { S.waits = true; $('#notice').replaceChildren(el('span', { textContent: t('macWaits') })); $('#notice').hidden = false; }
     S.root = m.root; status(m.ms); busy(t('filesN', num(m.root.files)), bytes(m.root.alloc)); if (m.root.alloc > 0) $('#busy').classList.add('corner');
     if (!S.live) { S.live = true; refresh(false).finally(() => { S.live = false; }); }
   },
@@ -90,7 +92,7 @@ async function start(root, view = null) {
   if (visit && visit.root !== root) visit = null;
   S.next = view ?? (S.rootPath === root ? S.check?.view : null) ?? null; closeCheck(); S.history = S.bin = null;
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
-  Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null });
+  Object.assign(S, { rootPath: root, focus: 0, scanning: true, only: -1, root: null, focusInfo: null, dupes: null, partial: false, ms: 0, resultsOf: null, seen: -1, since: Date.now(), waits: false, closed: false });
   past = []; ahead = []; S.sel.clear(); S.anchor = -1; S.open.clear(); S.rows = []; counted = 0; S.cascaded = ''; $('#search').value = ''; if (S.tab === 'results') S.tab = 'folders';
   $('#start').hidden = true; $('#work').hidden = false; $('#notice').hidden = true;
   visitBar(); controls(); tabs(); status(0); chart = null; shown = {}; blank(); countTurn++; $('#total strong').textContent = ''; $('#total span').textContent = ''; for (const b of $('#corebar').children) b.style.flexGrow = 0; $('#corekey').replaceChildren(); $('#picked').replaceChildren();
@@ -99,9 +101,9 @@ async function start(root, view = null) {
     const recent = await host.call('scanned', root); if (!recent) throw new Error(t('notFolder')); cfg.recent = recent;
     if (token !== S.token) return;
     const omit = await host.call('vault-omit'); if (token !== S.token) return;
-    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep });
+    const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep, asks: cfg.macAsk });
     if (token !== S.token) return;
-    Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled });
+    Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled, closed: r.closed });
     busy(null); notice(); controls(); status(); await refresh(true); if (token !== S.token) return; remember(token); if (S.next) openCheck(S.next);
   } catch (e) {
     if (token !== S.token) return;
@@ -184,6 +186,7 @@ function notice() {
   const n = $('#notice'), d = S.root.deniedCount;
   const parts = [];
   if (S.partial) parts.push(el('span', { textContent: t('stopped') }), el('button', { textContent: t('rescan'), onclick: () => start(S.rootPath) }));
+  else if (d && S.closed && !cfg.macAsk) parts.push(el('span', { textContent: t('macClosed', num(d)) }), el('button', { textContent: t('macOpen'), onclick: () => host.call('mac-access') }), el('button', { textContent: t('macAskMe'), onclick: async () => { await save({ macAsk: true }); start(S.rootPath); } }));
   else if (d) { parts.push(el('span', { textContent: t('denied', num(d)) + (info.platform === 'darwin' ? '. ' + t('macDenied') : '') })); if (info.platform === 'win32') parts.push(el('button', { textContent: t('elevate'), onclick: () => host.call('elevate') })); }
   n.replaceChildren(...parts); n.hidden = !parts.length;
 }

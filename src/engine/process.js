@@ -11,6 +11,7 @@ import { duplicates } from './duplicates.js';
 import { checkup } from './checkup.js';
 import { volumes, watchDisks } from './volumes.js';
 import { list as listTrash } from './trash.js';
+import { fullAccess, guarded } from './mac-guard.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
@@ -34,17 +35,18 @@ const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v
 const methods = {
   volumes,
   // `keep` is for a visit to another folder: 'put' sets the finished scan aside for back(), 'hold' leaves what is there.
-  async scan({ root, threads, exclude, omit, keep }) {
+  async scan({ root, threads, exclude, omit, keep, asks }) {
+    const closed = !fullAccess(), guard = closed && !asks ? guarded() : [];
     const whole = running ? null : store;
     running?.cancel();
     if (dupes) dupes.cancelled = true;
     if (keep !== 'hold') aside = keep === 'put' ? whole : null;
     if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
-    const job = scan(root, { threads, exclude, omit, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
+    const job = scan(root, { threads, exclude, omit, guard, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
     running = job; store = job.store; made = [];
     const r = await job.done;
     if (running === job) { running = null; store = r.store; for (const p of made) if (fs.existsSync(p)) addMade(store, p); made = []; }
-    return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native };
+    return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native, closed };
   },
   // What a folder holds, without touching the scan on screen. One at a time; null if it was told to stop.
   async measure({ path, exclude }) {

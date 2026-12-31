@@ -12,7 +12,7 @@ const SKIP = {
   linux: { '/': ['/proc', '/sys', '/dev', '/run'] },
 };
 
-export function scan(root, { threads, exclude = [], omit = [], onProgress, progressMs = 350 } = {}) {
+export function scan(root, { threads, exclude = [], omit = [], guard = [], onProgress, progressMs = 350 } = {}) {
   const store = new Store(root, path.sep);
   const counter = new SharedArrayBuffer(4);
   new Int32Array(counter)[0] = 1;
@@ -20,6 +20,7 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
   const workerData = {
     counter, sep: path.sep,
     skip: [...(SKIP[process.platform]?.[root] ?? []), ...(process.platform === 'linux' && root === '/' ? elsewhere(readMounts()) : [])].map((s) => s.toLowerCase()),
+    guard: guard.map((s) => s.toLowerCase()),   // counted as folders that could not be read, without trying
     omit: omit.map((s) => fold(s, process.platform)),
     exclude: exclude.map((s) => s.trim().normalize().toLowerCase()).filter(Boolean),
   };
@@ -71,11 +72,11 @@ export function scan(root, { threads, exclude = [], omit = [], onProgress, progr
 
   for (let i = 0; i < want; i++) spawn();
   if (onProgress) {
-    let lastCost = 0, skipTo = 0;
+    let lastCost = 0, skipTo = 0, seen = -1;
     timer = setInterval(() => {
       const now = performance.now();
       if (now < skipTo) return;
-      store.aggregate();
+      if (store.n !== seen) { seen = store.n; store.aggregate(); }   // nothing new while it waits for something
       lastCost = performance.now() - now;
       skipTo = now + lastCost * 10;      // never spend more than a tenth of the time on live totals
       onProgress(store, performance.now() - started);

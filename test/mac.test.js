@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { scan } from '../src/engine/scanner.js';
+import { fullAccess, guarded } from '../src/engine/mac-guard.js';
 import { findHidden } from '../src/engine/find-hidden.js';
 import { search } from '../src/engine/queries.js';
 import { Vault, within } from '../src/main/vault.js';
@@ -41,4 +42,11 @@ test('macOS: the search for hidden folders finds them, and ends with its process
   const finds = () => execFileSync('/bin/ps', ['-axo', 'command'], { encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('/usr/bin/find -x /System/Library')).length;
   for (let i = 0; i < 40 && !finds(); i++) await wait(50); assert.equal(finds(), 1);
   kid.kill('SIGKILL'); for (let i = 0; i < 40 && finds(); i++) await wait(50); assert.equal(finds(), 0);
+});
+
+test('without Full Disk Access, what macOS would ask about is left out and counted, but not what the person chose', { skip }, async (t) => {
+  const r = place(t), at = (...p) => path.join(r, ...p); for (const d of ['Documents/a', 'Music/Songs', 'Pictures/My.photoslibrary/x', 'Library/Containers/app']) { fs.mkdirSync(at(d), { recursive: true }); fs.writeFileSync(at(d, 'f.txt'), 'x'.repeat(5000)); }
+  const files = async (root, guard) => { const { store } = await scan(root, { guard }).done; return [store.files[0], store.denied]; };
+  assert.deepEqual(await files(r, []), [4, 0]); assert.deepEqual(await files(r, guarded(r)), [1, 3]); assert.deepEqual(await files(at('Documents'), guarded(r)), [1, 0]);
+  assert.equal(fullAccess({ platform: 'win32' }), true); assert.equal(typeof fullAccess(), 'boolean');
 });

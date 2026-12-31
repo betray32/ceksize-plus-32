@@ -42,7 +42,7 @@ Download the installer from [Releases](https://github.com/betray32/ceksize-plus-
 
 **Windows.** Run `CekSizePlus-…-win-x64.exe`. It adds *Scan with CekSize+* to the right-click menu of folders and drives. On Windows 11 it may be under *Show more options*. The app is not code signed, so SmartScreen can warn you the first time.
 
-**macOS.** Open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel) and drag the app to Applications. It is not notarised, so the first launch needs *System Settings › Privacy & Security › Open Anyway*. Turn on the Finder entry in the app's settings; it appears under *Quick Actions*. To read protected folders, grant Full Disk Access.
+**macOS.** Open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel) and drag the app to Applications. It is not notarised, so the first launch needs *System Settings › Privacy & Security › Open Anyway*. Turn on the Finder entry in the app's settings; it appears under *Quick Actions*. Without Full Disk Access it leaves out the folders macOS protects (Desktop, Documents, Downloads, what other apps keep) instead of asking for them one by one. Give it that permission once to read everything; after an update, macOS may ask you to give it again.
 
 **Ubuntu.** Install the `.deb`:
 
