@@ -46,7 +46,7 @@ export async function list(roots, places = bins(roots)) {
   const items = [], denied = [], errors = { EACCES: 1, EPERM: 1 };
   await Promise.all(places.map(async (bin) => {
     try { if (!(await fs.promises.readdir(bin.at)).some(isThing)) return; } catch (e) { if (errors[e.code]) denied.push(bin.disk); return; }
-    const { store: s } = await scan(bin.at, { threads: 2 }).done;
+    let s; try { ({ store: s } = await scan(bin.at, { threads: 2 }).done); } catch { return; }   // a disk that left meanwhile does not hide the others
     const things = s.children(0).filter((i) => isThing(s.name(i))), notes = [];
     for (let k = 0; k < things.length; k += 64) notes.push(...await Promise.all(things.slice(k, k + 64).map((i) => about(bin, s.name(i)))));
     for (const [k, i] of things.entries()) {
@@ -63,11 +63,13 @@ function owner(p, places) {
   const full = path.resolve(p), bin = places.find((b) => path.dirname(full) === path.resolve(b.at)), name = path.basename(full);
   if (!bin || full !== p || !isThing(name)) throw new Error('not in the trash'); return { bin, name };
 }
+// Emptied or put back by the system since the list was read.
+const here = async (p) => { if (!(await there(p))) throw new Error('gone'); };
 const there = (p) => fs.promises.lstat(p).then(() => true, () => false);
 
 // Back to where it was. If something else took its place, it gets another name. Resolves with the path it has now.
 export async function restore(p, from, places) {
-  const { bin, name } = owner(p, places), note = await about(bin, name);
+  const { bin, name } = owner(p, places); await here(p); const note = await about(bin, name);
   if (!note.from || note.from !== from) throw new Error('no place');
   const root = process.platform === 'win32' ? path.parse(path.resolve(bin.disk)).root.toLowerCase() : null; if (root && path.parse(note.from).root.toLowerCase() !== root) throw new Error('no place');
   const dir = path.dirname(note.from), { name: stem, ext } = path.parse(note.from), isDir = (await fs.promises.lstat(p)).isDirectory();
@@ -76,6 +78,6 @@ export async function restore(p, from, places) {
   await fs.promises.rename(p, to); await fs.promises.rm(noteOf(bin, name), { force: true }); return to;
 }
 export async function erase(p, from, places) {
-  const { bin, name } = owner(p, places), at = noteOf(bin, name); if ((await about(bin, name)).from !== from) throw new Error('changed');
+  const { bin, name } = owner(p, places), at = noteOf(bin, name); await here(p); if ((await about(bin, name)).from !== from) throw new Error('changed');
   await fs.promises.rm(p, { recursive: true, maxRetries: 2 }); if (at) await fs.promises.rm(at, { force: true });
 }

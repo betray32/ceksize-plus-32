@@ -55,5 +55,5 @@ test('erases only what is in the trash, and never what a link points to', async 
   const a = put('AAA', 'Trip', (p) => { fs.mkdirSync(p); fs.symlinkSync(keep, path.join(p, 'link'), 'junction'); });
   for (const p of [keep, path.join(at, '..', '..', 'home', 'keep'), path.join(a.p, 'link'), at, dir, path.join(at, WIN ? 'desktop.ini' : '.DS_Store'), 'AAA']) await assert.rejects(erase(p, a.from, places), p);
   await assert.rejects(erase(a.p, '/other', places)); assert.ok(fs.existsSync(a.p));
-  await erase(a.p, a.from, places); assert.deepEqual(fs.readdirSync(at), []); assert.ok(fs.existsSync(path.join(keep, 'mine.txt')));
+  await erase(a.p, a.from, places); assert.deepEqual(fs.readdirSync(at), []); await assert.rejects(erase(a.p, a.from, places), /gone/); assert.ok(fs.existsSync(path.join(keep, 'mine.txt')));
 });

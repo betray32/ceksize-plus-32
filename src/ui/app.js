@@ -769,7 +769,7 @@ function drawTrash(first = true) {
   fresh(); if (first) (quick[0] ?? gone).focus();
 }
 function askErase(list) {
-  if (!list.length) return; const art = farewell(list.some((d) => d.dir), true), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: () => drawTrash() });
+  if (!list.length) return; const art = farewell(list.some((d) => d.dir), true), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: () => { drawTrash(); freshBin(); } });
   dialog('bye forever', art, el('h2', { textContent: t('eraseQ', list.length === 1 ? list[0].name : t('items', num(list.length))) }), el('strong', { class: 'freed', textContent: bytes(weigh(list)) }), el('p', { textContent: t('eraseText') }),
     el('div', { class: 'names' }, ...list.slice(0, 50).flatMap((d) => [d.from ?? d.name, el('br')]), list.length > 50 ? t('truncated', num(list.length - 50)) : ''), el('div', { class: 'end' }, no, el('button', { class: 'danger', textContent: t('erase'), onclick: () => actTrash('erase', list) }))); no.focus();
 }
@@ -778,13 +778,25 @@ async function actTrash(verb, list) {
   const note = el('p', { role: 'status', textContent: t(verb === 'erase' ? 'binErasing' : 'binRestoring', num(0), num(list.length)) }), box = el('div', { class: 'wait' }, loader(130), note);
   binTold = (m) => { note.textContent = t(verb === 'erase' ? 'binErasing' : 'binRestoring', num(m.done), num(m.total)); }; dialog('trashbin', box);
   let res; try { res = await host.call('trash-act', { verb, items: list.map((d) => ({ path: d.path, from: d.from })) }); } catch { res = list.map(() => ({ ok: false })); } finally { binTold = () => {}; mine.busy = false; }
-  const done = list.filter((_, i) => res[i].ok), paths = new Set(done.map((d) => d.path)), bad = list.length - done.length;
+  const done = list.filter((_, i) => res[i].ok), gone = list.filter((_, i) => res[i].error === 'gone'), paths = new Set([...done, ...gone].map((d) => d.path)), bad = list.length - done.length - gone.length;
   mine.items = mine.items.filter((d) => !paths.has(d.path)); for (const p of paths) mine.on.delete(p); if (mine.disk && !mine.items.some((d) => d.disk === mine.disk)) mine.disk = null;
   if (verb === 'restore' && done.length) visitStale();
-  const inside = verb === 'restore' && S.rootPath && res.some((r) => r.ok && r.to.startsWith(S.rootPath));
-  toast(bad ? t(verb === 'erase' ? 'binEraseFailed' : 'binRestoreFailed', num(bad)) : t(verb === 'erase' ? 'binErased' : 'binRestored', num(done.length), bytes(weigh(done))) + (inside ? ' ' + t('binRescan') : ''));
+  const inside = verb === 'restore' && S.rootPath && res.some((r) => r.ok && r.to.startsWith(S.rootPath.replace(/[\\/]$/, '') + (info.platform === 'win32' ? '\\' : '/')));
+  toast(bad ? t(verb === 'erase' ? 'binEraseFailed' : 'binRestoreFailed', num(bad)) : !done.length ? t('binGone') : t(verb === 'erase' ? 'binErased' : 'binRestored', num(done.length), bytes(weigh(done))) + (inside ? ' ' + t('binRescan') : ''));
   if (mine === bin && box.isConnected) drawTrash(); else if (!$('#dialog').open) { binTurnOver = false; binNow(); }
+  if (bad || mine !== bin) freshBin();   // it may have been closed and opened again meanwhile
 }
+// The system may have emptied it, or put something back, while this window was behind.
+async function freshBin() {
+  const mine = bin, up = () => mine === bin && !mine.busy && $('#dialog').open && $('#dialog').classList.contains('trashbin') && !$('#dialog .wait'); if (!mine?.items || mine.reading || !up()) return;
+  mine.reading = true; let got; try { got = await ask('trash'); } catch { return; } finally { mine.reading = false; }
+  const sum = (b) => b.denied.length + '|' + b.items.map((d) => d.path + d.alloc + d.from).sort().join('|'); if (!up() || sum(got) === sum(mine)) return;
+  const had = mine.items.length, y = $('#dialog ul.things')?.scrollTop ?? 0, now = new Map(got.items.map((d) => [d.path, d.from])), was = new Map(mine.items.map((d) => [d.path, d.from]));
+  for (const p of mine.on) if (!now.has(p) || now.get(p) !== was.get(p)) mine.on.delete(p);
+  Object.assign(mine, got); binTurnOver = true; if (mine.disk && !got.items.some((d) => d.disk === mine.disk)) mine.disk = null;
+  drawTrash(!had || !got.items.length); const ul = $('#dialog ul.things'); if (ul) { ul.scrollTop = y; if (!$('#dialog').contains(document.activeElement)) $('#dialog .quick button')?.focus({ preventScroll: true }); }
+}
+addEventListener('focus', freshBin);
 function visible(n) { const b = $('#vault'); b.classList.toggle('peek', n > 0); b.title = b.ariaLabel = n ? t('vault') + '. ' + t('shownN', num(n)) : t('vault'); }
 async function hideAll() { const failed = await host.call('vault-hide'); visible((await host.call('vault')).shown); toast(failed ? t('keepFailed', num(failed)) : t('allHidden')); }
 function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') ? p.split('\\').slice(0, 4).join('\\') : p.slice(0, 2).toUpperCase(); const v = p.match(/^\/Volumes\/([^/]+)/); return v ? v[1] : 'Mac'; }
