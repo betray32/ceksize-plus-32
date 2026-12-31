@@ -75,7 +75,7 @@ const events = {
     const seen = m.root.files + m.root.dirs; if (seen !== S.seen) { S.seen = seen; S.since = Date.now(); if (S.waits) { S.waits = false; $('#notice').hidden = true; } }
     else if (info.platform === 'darwin' && !S.waits && Date.now() - S.since > 3000) { S.waits = true; $('#notice').replaceChildren(el('span', { textContent: t('macWaits') })); $('#notice').hidden = false; }
     S.root = m.root; status(m.ms); busy(t('filesN', num(m.root.files)), bytes(m.root.alloc)); if (m.root.alloc > 0) $('#busy').classList.add('corner');
-    if (!S.live) { S.live = true; refresh(false).finally(() => { S.live = false; }); }
+    reading(); if (!S.live) { S.live = true; refresh(false).finally(() => { S.live = false; if (S.scanning && S.next) openNext(); }); }
   },
   // A disk was connected, or is gone.
   disks(m) {
@@ -86,7 +86,7 @@ const events = {
 };
 const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%';
 
-// `view`: go straight to the analysis ('look') or to what could go ('clean') when the scan is done.
+// `view`: go straight to the analysis ('look') or to what could go ('clean').
 async function start(root, view = null) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
   if (visit && visit.root !== root) visit = null;
@@ -104,7 +104,7 @@ async function start(root, view = null) {
     const r = await ask('scan', { root, threads: cfg.threads, exclude: cfg.exclude, omit, keep, asks: cfg.macAsk });
     if (token !== S.token) return;
     Object.assign(S, { scanning: false, root: r.root, ms: r.ms, partial: r.cancelled, closed: r.closed });
-    busy(null); notice(); controls(); status(); await refresh(true); if (token !== S.token) return; remember(token); if (S.next) openCheck(S.next);
+    busy(null); notice(); controls(); status(); remember(token); reading(); await refresh(true); if (token !== S.token) return; if (S.next) openNext();
   } catch (e) {
     if (token !== S.token) return;
     S.scanning = false; busy(null); await (visit ? leaveVisit() : goHome()); toast(t('scanError', reason(e)));
@@ -467,19 +467,22 @@ function tooltip(e, title, text) {
 const GROUPS = { caches: 'bolt', dev: 'code', bin: 'trash', installers: 'box', downloads: 'save', backups: 'phone', old: 'clock' };
 const amount = (d) => bytes(d.alloc);
 function openCheck(view = 'clean', open = null) {
-  if (S.scanning || !S.root) return; const first = !S.check; if (first) unselect();
-  S.check = { off: new Map(), ...S.check, view, open }; modes();
+  if (!S.root || !S.focusInfo) return; const first = !S.check; if (first) unselect();
+  S.check = { off: new Map(), ...S.check, view, open }; S.next = null; modes(); reading();
   $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').scrollTop = 0; $('#checkup').replaceChildren(waitBox(t(view === 'look' ? 'studying' : 'checking'), 140)); drawCheck(true);
 }
-// The ways of looking at what is on screen. One chosen during the scan opens when it ends.
+function openNext() { const view = S.next; S.next = null; openCheck(view); }
+// The ways of looking at what is on screen. They also open during the scan, with what has been read so far.
 const MODE_BUTTONS = [['explore', null, 'reveal', 'explore', 'exploreTip'], ['study', 'look', 'pulse', 'study', 'studyTip'], ['check', 'clean', 'spark', 'checkup', 'checkupTip']];
-function modes() { const now = (S.scanning ? S.next : S.check?.view) ?? null; for (const [id, view] of MODE_BUTTONS) $('#' + id).setAttribute('aria-pressed', String(view === now)); }
+function modes() { const now = S.next ?? S.check?.view ?? null; for (const [id, view] of MODE_BUTTONS) $('#' + id).setAttribute('aria-pressed', String(view === now)); }
 function showAs(view) {
-  if (!S.scanning) return view ? (S.check?.view === view ? undefined : openCheck(view)) : S.check && leaveCheck();
-  S.next = view; modes(); if (view) toast(t('whenDone', t(view === 'look' ? 'study' : 'checkup')));
+  if (!S.root || !S.focusInfo) { S.next = view; return modes(); }   // nothing read yet: it opens in a moment
+  S.next = null; if (view) { if (S.check?.view !== view) openCheck(view); } else if (S.check) leaveCheck(); else modes();
 }
 // The whole disk is on screen, and not a folder or a part of it.
-const wholeDisk = () => { const v = S.rootPath && !S.focus && !visit && !S.partial ? diskNow() : null; return v && bare(v.path).length === bare(S.rootPath).length ? v : null; };
+const wholeDisk = () => (S.scanning ? null : allOfDisk());   // its score and history need all of it
+const allOfDisk = () => (S.focus || S.partial ? null : diskRead());
+const diskRead = () => { const v = S.rootPath && !visit ? diskNow() : null; return v && bare(v.path).length === bare(S.rootPath).length ? v : null; };
 // Keeps how full the disk is now, to say later how it changed.
 function remember(token) {
   S.history = null; if (S.partial) return; const root = S.rootPath;
@@ -504,7 +507,7 @@ function withBin(r) {
   if (S.bin >= 1048576) rest.push({ key: 'bin', safe: true, count: 1, items: [], ...g, total: S.bin });
   return { ...r, safe: Math.max(0, r.safe + by), total: Math.max(0, r.total + by), groups: rest.sort((a, b) => b.safe - a.safe || b.total - a.total) };
 }
-function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); modes(); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
+function closeCheck() { if (!S.check) return; S.check = null; S.sel.clear(); modes(); reading(); $('#checkup').hidden = true; $('#checkup').replaceChildren(); $('#split').hidden = false; }
 function leaveCheck(tab) { closeCheck(); if (tab) S.tab = tab; tabs(); refresh(!tab); $('#explore').focus(); }
 const whereIs = (d) => { const root = bare(S.rootPath), up = d.path.slice(0, -d.name.length - 1); return up.length > root.length && root !== '/' ? up.slice(root.length).replace(/^[\\/]/, '') : root === '/' ? up : ''; };   // nothing if it is right there
 // A ring of three parts: what can go without a thought, what to look at first, and the rest.
@@ -514,20 +517,45 @@ function ring(r) {
   // A part too small to see still gets a mark.
   const part = (v) => (v > 0 ? Math.max(1.2, v / total * 100) : 0); s.append(arc('all', 100)); from = 0; if (r.safe) s.append(arc('sure', part(r.safe))); if (r.review) s.append(arc('review', part(r.review))); return s;
 }
-let checkTurn = 0;
+// Over the analysis, while the disk is still being read: how far it is, and that what is below is not all of it.
+let readTimer = 0;
+function reading() {
+  const box = $('#reading'), hide = () => { box.hidden = true; box.className = ''; box.replaceChildren(); };
+  if (!S.check || !S.root || (!S.scanning && (S.partial || box.hidden))) { clearTimeout(readTimer); return hide(); }
+  const set = (n, text) => { if (n.textContent !== text) n.textContent = text; }, disk = diskRead(), name = disk?.name || base(S.rootPath) || S.rootPath;
+  if (!S.scanning) {   // all of it: say so for a moment
+    if (box.classList.contains('done')) return; box.classList.add('done'); box.querySelector('.track').classList.remove('open'); box.querySelector('.track i').style.width = '100%';
+    set(box.querySelector('strong'), t('readingDone')); set(box.querySelector('p'), t('filesN', num(S.root.files)) + ', ' + bytes(S.root.alloc)); box.querySelector('.far').hidden = true;
+    clearTimeout(readTimer); readTimer = setTimeout(() => { box.classList.add('out'); readTimer = setTimeout(hide, calm() ? 0 : 340); }, 1600); return;
+  }
+  if (box.hidden || box.classList.contains('done')) {
+    clearTimeout(readTimer); box.className = ''; box.hidden = false;
+    box.replaceChildren(seeker(64), el('div', { class: 'tell', role: 'status' }, el('strong'), el('p')), el('div', { class: 'far' }, el('b'), el('span')), el('div', { class: 'track' }, el('i')));
+  }
+  const used = disk ? disk.total - disk.free : 0, share = used > 0 ? Math.min(0.99, S.root.alloc / used) : null, track = box.querySelector('.track');
+  set(box.querySelector('strong'), t('readingNow', name)); set(box.querySelector('p'), t(S.check.view === 'clean' ? 'readingClean' : allOfDisk() ? 'readingScore' : 'readingText'));
+  set(box.querySelector('.far b'), bytes(S.root.alloc)); set(box.querySelector('.far span'), share === null ? t('filesN', num(S.root.files)) : t('readingOf', bytes(used)));
+  track.classList.toggle('open', share === null); track.firstChild.style.width = share === null ? '' : percentWidth(share);
+}
+let checkTurn = 0, checkNext = 0, pressing = false;
+// A button drawn again between pressing and releasing it would lose the click.
+for (const [on, off, is] of [['pointerdown', ['pointerup', 'pointercancel'], () => true], ['keydown', ['keyup', 'blur'], (e) => e.key === ' ' || e.key === 'Enter']]) { $('#checkup').addEventListener(on, (e) => { if (is(e)) pressing = true; }); for (const x of off) addEventListener(x, () => setTimeout(() => { pressing = false; })); }
 async function drawCheck(first) {
-  const mine = ++checkTurn, state = S.check, box = $('#checkup'); if (!state) return;
-  let got; try { got = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); } catch (e) { if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
-  if (mine !== checkTurn || state !== S.check) return; const [found, more_, past_] = got, r = withBin(found);
+  if (!first && S.scanning && (pressing || performance.now() < checkNext)) return;
+  const mine = ++checkTurn, state = S.check, box = $('#checkup'), live = S.scanning, began = performance.now(); if (!state) return; checkNext = Infinity;
+  let got; try { got = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); } catch (e) { if (mine === checkTurn) checkNext = 0; if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
+  if (mine !== checkTurn) return; checkNext = performance.now() + Math.max(1000, 4 * (performance.now() - began));   // the reading goes first
+  if (state !== S.check || (live && pressing && !first)) return; const [found, more_, past_] = got, r = withBin(found);
   const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, after = disk && bytes(disk.free + (r.safe || win)), name = base(S.focusInfo.name) || S.rootPath;
   const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
   const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, el('strong', { textContent: percent(win / (r.total || 1)) }), el('span', { textContent: t('ofThis') }))),
-    el('div', { class: 'say' }, el('h2', { textContent: r.safe ? t('canWinSafe', bytes(r.safe)) : win ? t('canWin', bytes(win)) : t('allClean') }), el('p', { textContent: r.safe && r.review ? t('canWinMore', bytes(r.review)) : win ? t('canWinText', name) : t('allCleanText', name) }),
+    el('div', { class: 'say' }, el('h2', { textContent: live ? (win ? t('soFar', bytes(win)) : t('soFarNone')) : r.safe ? t('canWinSafe', bytes(r.safe)) : win ? t('canWin', bytes(win)) : t(S.partial ? 'partClean' : 'allClean') }), el('p', { textContent: live && !win ? t('soFarText') : r.safe && r.review && !live ? t('canWinMore', bytes(r.review)) : win ? t('canWinText', name) : S.partial ? t('partCleanText') : t('allCleanText', name) }),
       win ? el('ul', { class: 'legend' }, ...[['sure', r.safe], ['review', r.review]].filter(([, v]) => v).map(([k, v]) => el('li', { class: k }, el('b', { textContent: bytes(v) }), el('span', { textContent: t(k === 'sure' ? 'safeSum' : 'reviewSum') })))) : null,
       disk && el('p', { class: 'after' }, icon('disk'), el('span', { textContent: win && after !== bytes(disk.free) ? t('diskAfter', bytes(disk.free), after) : t('free', bytes(disk.free), bytes(disk.total)) }))));
   const places = (title, text, list, most) => { const max = r.most[0].alloc || 1; return el('section', { class: 'heap ' + (most ? 'most' : 'least') }, el('h3', {}, icon(most ? 'up' : 'less'), t(title)), el('ol', {}, ...list.map((d, i) => el('li', { style: `--i:${i}` }, el('button', { 'data-key': title + d.id, title: d.path, onclick: () => (d.dir ? focusOn(d.id) : reveal(d)) }, el('i', { class: 'fill', style: `width:${percentWidth(d.alloc / max)}` }), kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) })), el('span', { class: 'v' }, el('b', { textContent: amount(d) }), el('small', { textContent: percent(d.alloc / (r.total || 1)) })))))), text && el('p', { textContent: text })); };
   const card = (g, i) => {
-    const off = state.off.get(g.key) ?? new Set(g.safe ? [] : g.items.map((d) => d.path)); state.off.set(g.key, off); const bin = g.key === 'bin', opened = state.open === g.key;
+    const off = state.off.get(g.key) ?? new Set(g.safe ? [] : g.items.map((d) => d.path)); if (!live) state.off.set(g.key, off);   // chosen only from the whole list
+    const bin = g.key === 'bin', opened = state.open === g.key;
     const head = el('button', { class: 'head', 'data-key': g.key, 'aria-expanded': String(opened), onclick: () => { state.open = state.open === g.key ? null : g.key; for (const c of box.querySelectorAll('.card')) { const on = c.dataset.group === state.open; c.classList.toggle('open', on); c.querySelector('.head').setAttribute('aria-expanded', String(on)); c.querySelector('.body').inert = !on; } } },
       el('i', { class: 'tile' }, icon(GROUPS[g.key])), el('span', { class: 'what' }, el('b', { textContent: t('g_' + g.key) }), el('small', { textContent: t('g_' + g.key + 'Why') })), chip(g.safe), el('span', { class: 'v' }, el('b', { textContent: bytes(g.total) }), bin ? null : el('small', { textContent: t('items', num(g.count)) })), icon('chevron', 'turn'));
     const go = el('button', { class: 'primary', 'data-key': g.key + '-go', onclick: async () => {
@@ -537,11 +565,11 @@ async function drawCheck(first) {
     const all = el('input', { type: 'checkbox', 'data-key': g.key + '-all' }), boxes = g.items.map((d) => el('input', { type: 'checkbox', checked: !off.has(d.path), 'data-key': g.key + d.id, 'aria-label': d.name, onchange: (e) => { if (e.currentTarget.checked) off.delete(d.path); else off.add(d.path); count(); } }));
     const count = () => { const on = g.items.filter((d) => !off.has(d.path)); all.checked = on.length === g.items.length; all.indeterminate = on.length > 0 && !all.checked; go.disabled = !on.length; go.replaceChildren(icon('trash'), on.length ? t('sendN', num(on.length), bytes(on.reduce((a, d) => a + d.alloc, 0))) : t('sendNone')); };
     all.onchange = () => { g.items.forEach((d, k) => { boxes[k].checked = all.checked; if (all.checked) off.delete(d.path); else off.add(d.path); }); count(); }; count();
-    const rows = bin ? [] : g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
+    const rows = bin ? [] : g.items.map((d, k) => el('li', {}, el('label', { title: d.path }, live ? null : boxes[k], kindIcon(d), el('span', { class: 'nm' }, el('b', { textContent: d.name }), whereIs(d) && el('small', { textContent: whereIs(d) }))), el('span', { class: 'date', textContent: date(d.mtime) }), el('b', { class: 'size', textContent: amount(d) }), el('button', { class: 'icon', title: t('reveal'), 'aria-label': t('reveal') + ': ' + d.name, onclick: () => reveal(d) }, icon('reveal'))));
     return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
-      el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', 'data-key': 'bin-go', onclick: openTrash }, icon('scan'), t('binLook')) : go))));
+      live ? el('div', { class: 'foot later' }, el('p', { class: 'hint' }, icon('clock'), t('sendLater'))) : el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', 'data-key': 'bin-go', onclick: openTrash }, icon('scan'), t('binLook')) : go))));
   };
-  if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places));
+  if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places, live));
   const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
   showCheck(first, held, top, hero,
     r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more);
@@ -557,7 +585,7 @@ function showCheck(first, held, top, ...parts) {
 
 const svgEl = (name, attrs, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
 // How the disk is doing, what to do about it, and what it is made of.
-function studyPage(r, s, past, places) {
+function studyPage(r, s, past, places, live) {
   const disk = wholeDisk(), total = r.total || 1, d = S.focusInfo, name = base(d.name) || S.rootPath, win = r.safe + r.review;
   const h = disk && health({ free: disk.free, total: disk.total, safe: r.safe, review: r.review }), was = past?.at(-2), now = past?.at(-1);
   const gauge = () => { const arc = (cls, n) => svgEl('circle', { class: cls, cx: 60, cy: 60, r: 50, pathLength: 100, 'stroke-dasharray': `${n} 100` }); return svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, arc('all', 75), arc('now', h.score * 0.75)); };
@@ -576,7 +604,7 @@ function studyPage(r, s, past, places) {
   const stats = d.files ? el('div', { class: 'two even' }, bars('kind', 'box', 'studyKinds', s.cats.map((c, i) => ({ name: t(c.name), value: c.value, color: `var(--c${i})`, go: () => { S.only = i; leaveCheck('largest'); } })).filter((c) => c.value).sort((a, b) => b.value - a.value)),
     bars('age', 'clock', 'studyAges', s.buckets.map((b, i) => ({ name: t('age' + i), value: b.value, color: `var(--a${i})`, go: () => leaveCheck('ages') })))) : null;
   const weights = r.most.length ? el('div', { class: 'two' }, places('weighsMost', '', r.most, true), places('weighsLeast', r.small.count > 1 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.least, false)) : null;
-  return [hero, advice, past && disk ? timeline(past) : null, stats, weights].filter(Boolean);
+  return [live ? null : hero, live && !list.length ? null : advice, past && disk ? timeline(past) : null, stats, weights].filter(Boolean);
 }
 // How full the disk was each time.
 function timeline(past) {
@@ -1225,8 +1253,8 @@ addEventListener('keydown', async (e) => {
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }
   if (e.altKey && !ctrl && k === 'ArrowUp') { e.preventDefault(); return S.parent >= 0 && focusOn(S.parent); }
-  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.scanning ? S.next : S.check?.view) === 'clean' ? null : 'clean'); }
-  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'i') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.scanning ? S.next : S.check?.view) === 'look' ? null : 'look'); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'e') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.next ?? S.check?.view) === 'clean' ? null : 'clean'); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'i') { e.preventDefault(); return e.repeat || !S.rootPath ? undefined : showAs((S.next ?? S.check?.view) === 'look' ? null : 'look'); }
   if (S.check && !(k === 'F5' || (ctrl && k.toLowerCase() === 'r'))) { if (k === 'Escape') leaveCheck(); return; }   // the lists behind it get no keys
   if (!e.altKey && !e.shiftKey && /^[1-6]$/.test(k)) {
     e.preventDefault(); if (e.repeat) return;
