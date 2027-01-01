@@ -1199,6 +1199,9 @@ async function showMade(parent, made) {
 }
 // Clicking outside gives up only while there is no name to lose.
 $('#dialog').addEventListener('mousedown', (e) => { if (e.button === 0 && e.target === $('#dialog') && e.target.classList.contains('make') && !$('#dialog .field').value) { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeDialog(); } });
+// The settings are saved as they change, so a click outside closes them. Pressed and released outside: selecting text past the edge is not a click.
+{ const d = $('#dialog'), outside = (e) => { const r = d.getBoundingClientRect(); return e.button === 0 && e.target === d && d.classList.contains('settings') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); }; let began = false;
+  addEventListener('mousedown', (e) => { began = outside(e); }, true); d.addEventListener('click', (e) => { if (began && outside(e)) closeDialog(); began = false; }); }
 
 // A question in its own small dialog on top, so the vault stays open under it. A click outside means no, unless `outside` says what else.
 function vaultAsks({ art, title, text, no, yes, act, back, outside }) {
