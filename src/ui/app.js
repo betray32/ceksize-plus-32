@@ -172,7 +172,7 @@ function drawRecent() {
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
 let diskTurn = 0;
-const named = (v) => v.name || (info.platform === 'win32' ? t('localDisk') : '');   // as the Explorer calls a disk without a name
+const named = (v) => v.name || (info.platform === 'win32' ? t({ 2: 'removableDisk', 4: 'networkDisk', 5: 'discDrive' }[v.kind] ?? 'localDisk') : '');   // as the Explorer calls a disk without a name
 async function drawDisks(list, again) {
   const mine = ++diskTurn, { off, on } = info.platform === 'linux' ? await host.call('blocks') : { off: [], on: [] }; if (mine !== diskTurn || S.rootPath) return;
   // A disk just plugged in takes a moment to say what it holds.
@@ -1281,7 +1281,7 @@ async function settingsDialog(at) {
   const field = (label, help, control, cls = '') => el('div', { class: 'field-row ' + cls }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), control);
   const check = (label, help, on, fn) => { const c = el('input', { type: 'checkbox', role: 'switch', checked: on }); c.onchange = () => fn(c); return el('label', { class: 'check field-row' }, el('div', {}, el('b', { textContent: label }), help && el('small', { textContent: help })), c); };
   const skip = el('input', { value: cfg.exclude.join(', '), placeholder: 'node_modules, .git', spellcheck: false, 'aria-label': t('exclude'), onchange: () => save({ exclude: skip.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
-  const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, 'aria-label': t('dupMin'), onchange: () => { save({ dupMinMb: Math.max(0.01, +dup.value || 1) }); if (S.tab === 'dupes') lists(); } });
+  const dup = el('input', { type: 'number', min: 0.1, step: 'any', value: cfg.dupMinMb, 'aria-label': t('dupMin'), onchange: () => { dup.value = +dup.value > 0 ? Math.min(1e6, Math.max(0.1, +dup.value)) : cfg.dupMinMb; save({ dupMinMb: +dup.value }); if (S.tab === 'dupes') lists(); } });
   const look = (v) => el('span', { class: 'mini ' + v, 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i'));
   const sections = [
     ['look', 'look', t('setLook'), [field(t('theme'), '', pick('theme', 'themes', [['dark', t('dark'), look('dark')], ['light', t('light'), look('light')]]), 'tall'), field(t('defaultView'), '', pick('defaultView', 'arts', VIEWS.map((v) => [v, t(v), viewArt(v)])), 'tall'),

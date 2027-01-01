@@ -4,12 +4,13 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readMounts, disks } from './mounts.js';
 
-let label = () => '', letters = null;
+let label = () => '', kind = () => 0, letters = null;
 if (process.platform === 'win32') {
   try {
     const k = createRequire(import.meta.url)('koffi').load('kernel32.dll');
     const f = k.func('int __stdcall GetVolumeInformationW(str16 root, _Out_ uint8_t *name, uint32_t len, void *a, void *b, void *c, void *d, uint32_t e)');
     const drives = k.func('uint32_t __stdcall GetLogicalDrives()'); letters = () => { const bits = drives(); return Array.from({ length: 24 }, (_, i) => i + 2).filter((i) => bits >>> i & 1).map((i) => String.fromCharCode(65 + i) + ':\\'); };
+    const type = k.func('uint32_t __stdcall GetDriveTypeW(str16 root)'); kind = (root) => type(root);   // 2 removable, 3 fixed, 4 network, 5 disc
     label = (root) => { const b = Buffer.alloc(522); return f(root, b, 261, null, null, null, null, 0) ? b.toString('utf16le').split('\0')[0] : ''; };
   } catch { /* names are optional */ }
 }
@@ -41,7 +42,7 @@ export async function volumes() {
     try {
       const s = await space(root, 1500);
       const total = s.blocks * s.bsize;
-      return total ? { path: root, name: process.platform === 'win32' ? label(root) : root === '/' ? '' : path.basename(root), total, free: s.bavail * s.bsize } : null;
+      return total ? { path: root, name: process.platform === 'win32' ? label(root) : root === '/' ? '' : path.basename(root), ...(process.platform === 'win32' && { kind: kind(root) }), total, free: s.bavail * s.bsize } : null;
     } catch { return null; }
   }));
   return found.filter(Boolean);

@@ -16,7 +16,7 @@ import { openFor, USUAL } from '../shared/vault-time.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import { macMenu } from './menu.js';
-import { firstBounds } from './place.js';
+import { firstBounds, leastSize } from './place.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
 import { volumes } from '../engine/volumes.js';
@@ -64,8 +64,9 @@ function applyTheme() {
 
 // ---------- windows ----------
 function createWindow(folder = null) {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const win = new BrowserWindow({
-    ...firstBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea), minWidth: 820, minHeight: 560, show: false,
+    ...firstBounds(area, [...windows.values()].map((w) => w.win.getBounds())), ...leastSize(area), show: false,
     backgroundColor: chrome().color, icon: path.join(UI, 'assets', 'icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform !== 'darwin' && { titleBarOverlay: chrome() }),
