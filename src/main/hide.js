@@ -52,7 +52,10 @@ public static class Search {
 [Search]::Run($env:CEK_OUT -eq '1', 'file:///' + $env:CEK_DIR + '\\')
 `;
 function skip(n, from = 0) { return Array.from({ length: n }, (_, i) => `void m${from + i}();`).join(' '); }
-async function search(p, out) {
+// One at a time: each saves all the rules, and two at once would undo each other.
+let last = Promise.resolve();
+const search = (p, out) => (last = last.then(() => searchNow(p, out)));
+async function searchNow(p, out) {
   try {
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SEARCH], { env: { ...process.env, CEK_DIR: p, CEK_OUT: out ? '1' : '0' }, windowsHide: true, timeout: 20_000 });
     return stdout.trim();
@@ -85,4 +88,8 @@ export const unbury = mac ? async (from, to) => { fs.renameSync(from, to); await
 // Where a buried folder was before, or null if it is not one.
 export const origin = async (p) => { if (!mac || !p.endsWith(BURIED)) return null; const name = await label(p, '-p', NAME); return name && name + BURIED === path.basename(p) ? path.join(path.dirname(p), name) : null; };
 // For a folder that is gone and leaves the vault.
-export const tidy = (p, state) => { if (process.platform === 'linux') dot.tidy(p, state); };
+// With its disk away it may still be there, hidden, so its rule stays.
+export const tidy = async (p, state) => {
+  if (process.platform === 'linux') dot.tidy(p, state);
+  else if (process.platform === 'win32' && state?.rule === 'rule' && fs.existsSync(path.parse(p).root)) await search(p, false);
+};

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { Vault, within } from '../src/main/vault.js';
 import * as hider from '../src/main/hide.js';
+import { sealing } from '../src/main/sealing.js';
 import * as dot from '../src/main/dot-hidden.js';
 import { scan } from '../src/engine/scanner.js';
 
@@ -142,4 +143,21 @@ test('a folder in sight that cannot be shown again is still known to be in sight
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-sight-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); let fail = false;
   const v = new Vault({ file: path.join(d, 'v.json'), hider: { hide: async () => ({}), cover() {}, uncover() { if (fail) throw new Error('denied'); } } }); await v.setPassword('1234'); await v.add(d);
   v.uncover([d]); fail = true; assert.equal(v.uncover([d]), 1); assert.equal(v.shown, 1); v.cover(); assert.equal(v.shown, 0);
+});
+test('wrong tries and the pause are remembered after starting again', async (t) => {
+  const file = path.join(temp(t), 'vault.json'); let clock = 1e6; const start = () => new Vault({ file, hider: fake(), now: () => clock });
+  await start().setPassword('test-only-1'); for (let i = 0; i < 4; i++) assert.deepEqual(await start().unlock('nope'), { ok: false }); assert.equal((await start().unlock('nope')).wait, 30);
+  assert.deepEqual(await start().unlock('test-only-1'), { ok: false, wait: 30 }); clock -= 9e6; assert.equal((await start().unlock('test-only-1')).wait, 30, 'the clock was set back');
+  clock += 9e6 + 31_000; assert.equal((await start().unlock('test-only-1')).ok, true); assert.ok(!/fails|until/.test(fs.readFileSync(file, 'utf8')));
+});
+test('the list is encrypted only with a key that is on the disk', async (t) => {
+  const dir = temp(t), file = path.join(dir, 'vault.json'), state = path.join(dir, 'Local State'), flip = (b) => Buffer.from(b.map((x) => x ^ 90)); let up = 1;
+  const start = () => { const s = sealing({ state, uptime: () => up, encrypt: (x) => flip(Buffer.from(x)), decrypt: (b) => { const x = flip(b).toString(); JSON.parse(x); return x; } }); return [new Vault({ file, hider: fake(), seal: s.seal, unseal: s.unseal }), s]; };
+  const [v, s] = start(); await v.setPassword('test-only-1'); await v.add(dir); assert.ok(s.loose && !s.due()); assert.equal(start()[0].items.length, 1, 'ended before the key was written');
+  up = 20; assert.equal(s.due(), false); fs.writeFileSync(state, '{"os_crypt":{"encrypted_key":"x"}}'); assert.equal(s.due(), true); v.save(); assert.ok(!s.loose && !s.due() && !JSON.parse(fs.readFileSync(file, 'utf8')).items.startsWith('['));
+  up = 1; const [again, s2] = start(); assert.equal(again.items.length, 1); again.save(); assert.equal(s2.loose, false, 'a key that opened the list is good from the start');
+});
+test('a folder that is gone takes its search rule with it', async (t) => {
+  const dir = temp(t), tidied = [], v = new Vault({ file: path.join(dir, 'v.json'), hider: { hide: async () => ({ rule: 'rule' }), tidy: async (p, s) => { tidied.push([path.basename(p), s.rule]); } } });
+  await v.setPassword('test-only-1'); const p = path.join(dir, 'x'); fs.mkdirSync(p); await v.add(p); fs.rmdirSync(p); assert.equal(await v.remove(p), false); assert.deepEqual(tidied, [['x', 'rule']]);
 });

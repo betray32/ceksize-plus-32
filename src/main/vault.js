@@ -33,13 +33,13 @@ export class Vault {
     Object.assign(this, { file, hider, seal, unseal, now, fails: 0, until: 0, items: [], keys: null, deep: false, broken: false, leaving: new Set() });
     let raw = null;
     try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { this.broken = e.code !== 'ENOENT'; }
-    if (raw !== null) try { const d = JSON.parse(raw); this.items = JSON.parse(unseal(d.items)); this.keys = d.keys; this.deep = !!d.deep; } catch { this.broken = true; }
+    if (raw !== null) try { const d = JSON.parse(raw); this.items = JSON.parse(unseal(d.items)); this.keys = d.keys; this.deep = !!d.deep; this.fails = +d.fails || 0; this.until = +d.until || 0; } catch { this.broken = true; }
   }
   get exists() { return !!this.keys; }
   save() {
     if (this.broken) throw new Error('vault unreadable');   // never write over a list we could not read
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file + '.new', JSON.stringify({ version: 1, keys: this.keys, deep: this.deep, items: this.seal(JSON.stringify(this.items)) }), { mode: 0o600 });
+    fs.writeFileSync(this.file + '.new', JSON.stringify({ version: 1, keys: this.keys, deep: this.deep, ...(this.fails && { fails: this.fails }), ...(this.until && { until: this.until }), items: this.seal(JSON.stringify(this.items)) }), { mode: 0o600 });
     fs.renameSync(this.file + '.new', this.file);
   }
   // Sets the password and returns a new recovery code. The code is shown once and only its digest is kept.
@@ -52,13 +52,15 @@ export class Vault {
   }
   async unlock(secret) {
     if (!this.keys || typeof secret !== 'string') return { ok: false };
-    const left = this.until - this.now();
+    const left = Math.min(this.until - this.now(), PAUSE);   // never longer, also if the clock was set back
     if (left > 0) return { ok: false, wait: Math.ceil(left / 1000) };
     const plain = secret.normalize(), known = await matches(plain, this.keys.password) || (plain !== secret && await matches(secret, this.keys.password)), recovery = !known && await matches(asCode(secret), this.keys.code);
-    if (known || recovery) { this.fails = 0; return { ok: true, recovery }; }
-    if (++this.fails >= TRIES) { this.fails = 0; this.until = this.now() + PAUSE; return { ok: false, wait: PAUSE / 1000 }; }
-    return { ok: false };
+    if (known || recovery) { this.tried(0, 0); return { ok: true, recovery }; }
+    if (this.fails + 1 >= TRIES) { this.tried(0, this.now() + PAUSE); return { ok: false, wait: PAUSE / 1000 }; }
+    this.tried(this.fails + 1, 0); return { ok: false };
   }
+  // Written down, so that starting the app again does not forget the wrong tries.
+  tried(fails, until) { if (fails === this.fails && until === this.until) return; Object.assign(this, { fails, until }); try { this.save(); } catch { /* it still counts until the app ends */ } }
   // On a Mac the vault can also hide from Spotlight, and then a folder has another name on the disk (`bury` in hide.js).
   // `path` is always the name it had, which is how everything outside knows it. An item is `deep` from before it gets the
   // other name until after it loses it, so what is on the disk decides, and ending halfway loses nothing.
@@ -141,7 +143,7 @@ export class Vault {
     this.leaving.add(item);                         // nothing may hide it from here on, or it would be hidden and forgotten
     try {
       if (here) { if (deep) await this.unbury(item); item.shown = true; this.save(); await this.hider.show(this.at(item), item.state ?? UNKNOWN); }   // if the app ends now, the next start hides it again
-      else this.hider.tidy?.(item.path, item.state);
+      else await this.hider.tidy?.(item.path, item.state ?? UNKNOWN);
       this.items = this.items.filter((i) => i !== item); this.save();
     } catch (e) { item.shown = before; if (deep && !item.deep) await this.bury(item).catch(() => {}); throw e; } finally { this.leaving.delete(item); }
     return here;

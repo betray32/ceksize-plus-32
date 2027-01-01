@@ -10,6 +10,7 @@ import { folderFromArgs as parseArgs } from './args.js';
 import { Vault, within } from './vault.js';
 import { History } from './history.js';
 import * as hider from './hide.js';
+import { sealing } from './sealing.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import { macMenu } from './menu.js';
@@ -311,9 +312,10 @@ else {
   app.whenReady().then(() => {
     loadSettings();
     // On Windows the list is also encrypted for this user account, so opening the file does not reveal it.
-    const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable();
+    const sealed = process.platform === 'win32' && safeStorage.isEncryptionAvailable() && sealing({ encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b), state: path.join(app.getPath('userData'), 'Local State') });
     vault = new Vault({ file: path.join(app.getPath('userData'), 'vault.json'), hider,
-      ...(sealed && { seal: (s) => safeStorage.encryptString(s).toString('base64'), unseal: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }) });
+      ...(sealed && { seal: sealed.seal, unseal: sealed.unseal }) });
+    if (sealed) setInterval(() => { if (sealed.due()) try { vault.save(); } catch (e) { console.error('could not encrypt the list of the vault yet:', e.message); } }, 2000).unref();
     powerMonitor.on('shutdown', coverAll);   // macOS and Linux
     coverAll();   // in case the app ended without closing
     nativeTheme.themeSource = look();
