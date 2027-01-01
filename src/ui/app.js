@@ -654,6 +654,22 @@ async function hiddenWith(paths) {
   const late = setTimeout(() => { if ($('#dialog').open) return; box = waitBox(t('hidesLooking'), 130); dialog('ask', box, el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }))); $('#dialog').addEventListener('close', stop, { once: true }); }, 400);
   try { return await host.call('hidden-with', paths); } catch { if (!stopped) toast(t('hidesFailed')); return null; } finally { clearTimeout(late); if (box && !stopped) { $('#dialog').removeEventListener('close', stop); stopped = true; if (box.isConnected) await new Promise((r) => { $('#dialog').addEventListener('close', r, { once: true }); closeDialog(); }); } }   // the event comes late, and would close what opens next
 }
+// Hidden folders would go too. Resolves with true to spare them, false to delete it all, and null for nothing.
+async function askHidden(list, paths, hidden, permanent, sum, what) {
+  const held = await ask('weigh', { paths: hidden }), sep = info.platform === 'win32' ? '\\' : '/', only = hidden.every((h) => paths.includes(h));
+  const short = (h) => { const top = paths.find((p) => h === p || h.startsWith(p + sep)); return !top || h === top || paths.length > 1 ? base(top ?? h) + (top ? h.slice(top.length) : '') : h.slice(top.length + 1); };
+  return new Promise((done) => {
+    const act = (spare) => () => { done(spare); for (const b of [no, every, rest]) if (b) b.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680); };
+    // Losing them takes a second click.
+    const every = el('button', { class: 'danger quiet', textContent: t(permanent ? 'hidesAll' : 'hidesAllTrash'), onclick: () => { if (every.dataset.sure) return act(false)(); every.dataset.sure = 1; every.classList.remove('quiet'); every.textContent = t(only ? 'hidesSureIs' : 'hidesSure', num(hidden.length)); } });
+    const rest = only ? null : el('button', { class: 'primary', textContent: t(permanent ? 'hidesRest' : 'hidesRestTrash'), onclick: act(true) }), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }), art = farewell(true, permanent);
+    for (const b of [every, rest]) if (b) b.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
+    dialog('bye holds' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(only ? 'hidesIs' : 'hidesInside', num(hidden.length)) }), el('p', { textContent: t('hidesText', num(hidden.length)) }),
+      el('ul', { class: 'hides' }, ...hidden.slice(0, 50).map((h) => el('li', { title: h }, icon('hidden'), el('span', { textContent: short(h) }))), hidden.length > 50 && el('li', { textContent: t('truncated', num(hidden.length - 50)) })),
+      el('p', { textContent: only ? t(permanent ? 'eraseText' : 'trashText') : t(permanent ? 'hidesEnd' : 'hidesEndTrash', what, bytes(Math.max(0, sum - held))) }), el('div', { class: 'end' }, no, every, rest));
+    no.focus(); $('#dialog').addEventListener('close', () => done(null), { once: true });
+  });
+}
 // One at a time, popup included: a second press of the key must not ask, or delete, twice.
 let removing = false;
 async function removeItems(permanent) {
@@ -669,34 +685,34 @@ async function removeNow(permanent) {
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
   if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
   const hidden = list.some((d) => d.dir) ? await hiddenWith(paths) : []; if (!hidden || token !== S.token) return;
-  const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
-  if (permanent || cfg.confirmTrash || hidden.length) {
-    const skip = el('input', { type: 'checkbox' }), sure = el('input', { type: 'checkbox', onchange: () => { go.disabled = !sure.checked; } }); let go;
+  const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), sum = list.reduce((a, d) => a + d.alloc, 0), size = bytes(sum); let spare = false;
+  if (hidden.length) { spare = await askHidden(list, paths, hidden, permanent, sum, what()); if (spare === null || token !== S.token) return; }
+  else if (permanent || cfg.confirmTrash) {
+    const skip = el('input', { type: 'checkbox' });
     const ok = await new Promise((done) => {
-      go = el('button', { class: permanent ? 'danger' : 'primary', disabled: hidden.length > 0, textContent: t(permanent ? 'erase' : 'trash'), onclick: () => {
+      const go = el('button', { class: permanent ? 'danger' : 'primary', textContent: t(permanent ? 'erase' : 'trash'), onclick: () => {
         // The deletion starts now. The drawing plays meanwhile, so it costs no time.
-        done(true); go.disabled = no.disabled = skip.disabled = sure.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
+        done(true); go.disabled = no.disabled = skip.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
       } });
       go.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };   // the Enter that opened the popup, still held
       const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
       dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what()) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
-        hidden.length ? el('div', { class: 'hides', role: 'alert' }, el('b', {}, icon('hidden'), t('hidesInside', num(hidden.length))), el('p', { textContent: t('hidesText') }), el('ul', {}, ...hidden.slice(0, 50).map((p) => el('li', { textContent: p }))), hidden.length > 50 && el('p', { textContent: t('truncated', num(hidden.length - 50)) }), el('label', { class: 'check' }, sure, t('hidesSure')))
-          : permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, hidden.length > 0 && vaultOk && el('button', { class: 'plain first', textContent: t('hidesRescue'), onclick: () => { done(false); openVault(null, findLost); } }), no, go));
-      (permanent || hidden.length ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
+        permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
+      (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
     });
     if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
   if (token !== S.token) return;
   S.deleting = { what, done: 0, total: 0 }; let res; status();
   visitStale();
-  try { res = await host.call('delete', { paths, permanent, aware: hidden.length > 0 }); } finally { S.deleting = false; status(); }
+  try { res = await host.call('delete', { paths, permanent, aware: hidden.length > 0 && !spare, spare }); } finally { S.deleting = false; status(); }
   if (token !== S.token) return;
-  const part = list.find((d, i) => d.dir && res[i].part), gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
-  const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
+  const part = list.find((d, i) => d.dir && res[i].part && !res[i].ok), gone = list.filter((_, i) => res[i].ok), kept = res.reduce((a, r) => a + (r.kept ?? 0), 0), bad = res.reduce((a, r) => a + (r.kept ? r.left : r.ok ? 0 : 1), 0), pieces = res.flatMap((r) => r.gone ?? []);
+  let r = await ask('remove', { ids: gone.map((d) => d.id) }); if (pieces.length) { r = await ask('removePaths', { paths: pieces }); S.dupes = null; S.sel.clear(); } S.root = r.root;
   for (const d of gone) S.sel.delete(d.id);
   if (Array.isArray(S.dupes)) { const ids = new Set(gone.map((d) => d.id)); S.dupes = S.dupes.map((g) => { const files = g.files.filter((f) => !ids.has(f.id)); return { ...g, files, wasted: g.size * (files.length - 1) }; }).filter((g) => g.files.length > 1); }
-  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : t(permanent ? 'erased' : 'trashed', what())); S.cursor = -1; status(); refresh(false).then(binNow);
+  toast(part ? t('failedPart', part.name) : bad ? t(permanent ? 'failed' : 'failedTrash', num(bad)) : kept ? t('hidesKept', num(kept)) : t(permanent ? 'erased' : 'trashed', what())); S.cursor = -1; status(); refresh(false).then(binNow);
 }
 function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;

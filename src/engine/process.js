@@ -27,6 +27,8 @@ function find(s, path) {
   while (left.length) { const next = s.children(id).find((c) => s.isDir(c) && same(s.name(c), left[0])); if (next === undefined) break; id = next; left.shift(); }
   return { id, left };
 }
+// The id of exactly that path, folder or file, or null.
+function exact(s, p) { const f = find(s, p); if (!f || f.left.length > 1) return null; return f.left.length ? s.children(f.id).find((c) => s.name(c) === f.left[0]) ?? null : f.id || null; }
 // Adds a folder just made on the disk, unless the scan has it. Null if the scan does not know where it goes.
 function addMade(s, path) { const f = find(s, path); return !f || f.left.length > 1 ? null : f.left.length ? s.addDir(f.id, f.left[0]) : f.id; }
 
@@ -108,6 +110,9 @@ const methods = {
     return { groups, cancelled: signal.cancelled };
   },
   stopDuplicates() { if (dupes) dupes.cancelled = true; },
+  // What these weigh together, and taking them off the list. A path that the scan does not have counts for nothing.
+  weigh({ paths }) { const s = need(); return paths.reduce((a, p) => { const i = exact(s, p); return i === null ? a : a + s.alloc[i]; }, 0); },
+  removePaths({ paths }) { const s = need(); for (const i of paths.map((p) => exact(s, p))) if (i !== null) s.remove(i); s.aggregate(); return { root: totals(s) }; },
   remove({ ids }) { const s = need(), removed = ids.filter((i) => s.remove(i)).length; if (removed) s.aggregate(); return { removed, root: totals(s) }; },
   async exportCsv({ id, file, filesToo }) {
     const s = at(id), out = fs.createWriteStream(file);

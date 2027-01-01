@@ -11,6 +11,7 @@ import { Vault, within } from './vault.js';
 import { History } from './history.js';
 import * as hider from './hide.js';
 import { sealing } from './sealing.js';
+import { restOf } from './rest.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import { macMenu } from './menu.js';
@@ -186,20 +187,25 @@ function hiddenWith(paths, w) {
 }
 on('hidden-with', async (paths, w) => [...(w.hiddenSeen = await hiddenWith(paths.map(guard), w)).values()].flat());
 on('hidden-stop', (_, w) => { w.looking?.kill(); });
-// `aware`: the person was shown the hidden folders that go too, and wants it all the same.
-on('delete', async ({ paths, permanent, aware }, w) => {
-  const out = [], seen = w.hiddenSeen; w.hiddenSeen = null;
+async function discard(p, permanent) {
+  if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
+  if (permanent) await fs.promises.rm(p, { recursive: true, maxRetries: 2 }); else await shell.trashItem(p);
+  return !fs.existsSync(p);
+}
+// `aware`: the person was shown the hidden folders that go too, and wants it all the same. `spare`: all but those goes.
+on('delete', async ({ paths, permanent, aware, spare }, w) => {
+  const out = [], seen = spare ? null : w.hiddenSeen; w.hiddenSeen = null;   // to spare them, it looks again
   const more = paths.map(guard).filter((p) => !seen?.has(p)), held = new Map(seen); if (more.length) for (const [p, found] of await hiddenWith(more, w)) held.set(p, found);
   for (const raw of paths) {
     let part = false;
     try {
-      let p = guard(raw);
+      const p = guard(raw);
       if (forbidden(p)) throw new Error('protected');
-      if (held.get(p)?.length && !aware) throw new Error('hidden');
-      if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
-      if (permanent) { part = true; await fs.promises.rm(p, { recursive: true, maxRetries: 2 }); }
-      else await shell.trashItem(p);
-      out.push({ ok: !fs.existsSync(p) });
+      const stay = held.get(p) ?? [];
+      if (stay.length && spare) {
+        const rest = await restOf(p, stay), gone = []; for (const x of rest.gone) if (await discard(x, permanent).catch(() => false)) gone.push(x);
+        out.push({ ok: false, kept: rest.kept.length, gone, left: rest.gone.length - gone.length });
+      } else { if (stay.length && !aware) throw new Error('hidden'); part = !!permanent; out.push({ ok: await discard(p, permanent) }); }
     } catch (e) { out.push({ ok: false, part, error: e.message }); }
     if (!w.win.isDestroyed()) w.win.webContents.send('delete-progress', { done: out.length, total: paths.length });
   }
