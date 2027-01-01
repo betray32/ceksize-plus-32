@@ -667,7 +667,7 @@ async function hiddenWith(paths) {
 }
 // Hidden folders would go too. Resolves with true to spare them, false to delete it all, and null for nothing.
 async function askHidden(list, paths, hidden, permanent, sum, what) {
-  const held = await ask('weigh', { paths: hidden }), sep = info.platform === 'win32' ? '\\' : '/', only = hidden.every((h) => paths.includes(h));
+  const held = await ask('weigh', { paths: hidden }), sep = info.platform === 'win32' ? '\\' : '/', only = paths.every((p) => hidden.includes(p));
   const short = (h) => { const top = paths.find((p) => h === p || h.startsWith(p + sep)); return !top || h === top || paths.length > 1 ? base(top ?? h) + (top ? h.slice(top.length) : '') : h.slice(top.length + 1); };
   return new Promise((done) => {
     const act = (spare) => () => { done(spare); for (const b of [no, every, rest]) if (b) b.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680); };
@@ -675,7 +675,7 @@ async function askHidden(list, paths, hidden, permanent, sum, what) {
     const every = el('button', { class: 'danger quiet', textContent: t(permanent ? 'hidesAll' : 'hidesAllTrash'), onclick: () => { if (every.dataset.sure) return act(false)(); every.dataset.sure = 1; every.classList.remove('quiet'); every.textContent = t(only ? 'hidesSureIs' : 'hidesSure', num(hidden.length)); } });
     const rest = only ? null : el('button', { class: 'primary', textContent: t(permanent ? 'hidesRest' : 'hidesRestTrash'), onclick: act(true) }), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }), art = farewell(true, permanent);
     for (const b of [every, rest]) if (b) b.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
-    dialog('bye holds' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(only ? 'hidesIs' : 'hidesInside', num(hidden.length)) }), el('p', { textContent: t('hidesText', num(hidden.length)) }),
+    dialog('bye holds' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(only ? 'hidesIs' : paths.length > 1 ? 'hidesAmong' : 'hidesInside', num(hidden.length)) }), el('p', { textContent: t('hidesText', num(hidden.length)) }),
       el('ul', { class: 'hides' }, ...hidden.slice(0, 50).map((h) => el('li', { title: h }, icon('hidden'), el('span', { textContent: short(h) }))), hidden.length > 50 && el('li', { textContent: t('truncated', num(hidden.length - 50)) })),
       el('p', { textContent: only ? t(permanent ? 'eraseText' : 'trashText') : t((permanent ? 'hidesEnd' : 'hidesEndTrash') + (hidden.length === 1 ? 'One' : ''), what, bytes(Math.max(0, sum - held))) }), el('div', { class: 'end' }, no, every, rest));
     no.focus(); $('#dialog').addEventListener('close', () => done(null), { once: true });
@@ -792,6 +792,8 @@ const MANY = 6;
 // One without a password has nothing to close.
 function shutLater() { clearTimeout(vaultTimer); if (!vaultOpen) vaultTimer = setTimeout(closeDialog, openFor(cfg.vaultMinutes)); }
 let awake = 0; for (const type of ['keydown', 'pointerdown', 'wheel']) $('#dialog').addEventListener(type, () => { if (!$('#dialog').matches('.vault:has(.safe, .lostlist)') || Date.now() - awake < 2000) return; awake = Date.now(); shutLater(); host.call('vault-awake').catch(() => {}); }, { passive: true });
+// Another window changed the password or the time.
+host.on('vault-changed', (m) => { cfg.vaultMinutes = m.minutes; vaultOpen = m.open; if (!$('#dialog').matches('.vault[open]:has(.safe, .lostlist)')) return; if (m.locked) closeDialog(); else if ($('#dialog .safe')) vaultList(); else shutLater(); });
 // The chest in the bar has a dot while something from the vault can be seen.
 // ---------- the trash ----------
 // What is in the trash of every disk. `bin.on` has the paths that are chosen; what is chosen and not on screen counts too.

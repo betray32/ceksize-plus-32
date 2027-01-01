@@ -138,9 +138,14 @@ const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error
 
 let splashed = false;
 on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, kde: process.platform === 'linux' && isKde(), version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
+// What the other windows must know of the vault. With a new password they have to ask for it.
+function tellVault(w, locked = false) {
+  for (const o of windows.values()) if (o !== w && !o.win.isDestroyed()) { if (locked) { o.vaultUntil = 0; o.finding?.stop(); } o.win.webContents.send('vault-changed', { minutes: settings.vaultMinutes, open: vault.open, locked }); }
+}
 on('settings', (patch, w) => {
   const was = language(), chosen = settings.lang; saveSettings(patch);
   if (settings.lang !== chosen) for (const o of windows.values()) if (o !== w) o.win.webContents.send('language', settings.lang);
+  if ('vaultMinutes' in patch) tellVault(w);
   if (language() !== was) { applyMenu(); fileMenu(async () => { if ((await integration.status()).enabled) await integration.set(true, language()); }).catch((e) => console.error('could not rename the menu entry:', e.message)); }
   return settings;
 });
@@ -195,14 +200,15 @@ async function discard(p, permanent) {
 }
 // `aware`: the person was shown the hidden folders that go too, and wants it all the same. `spare`: all but those goes.
 on('delete', async ({ paths, permanent, aware, spare }, w) => {
-  const out = [], seen = spare ? null : w.hiddenSeen; w.hiddenSeen = null;   // to spare them, it looks again
+  const out = [], told = w.hiddenSeen, seen = spare ? null : told; w.hiddenSeen = null;   // to spare them, it looks again
   const more = paths.map(guard).filter((p) => !seen?.has(p)), held = new Map(seen); if (more.length) for (const [p, found] of await hiddenWith(more, w)) held.set(p, found);
   for (const raw of paths) {
     let part = false;
     try {
       const p = guard(raw);
       if (forbidden(p)) throw new Error('protected');
-      const stay = held.get(p) ?? [];
+      // What the person was told stays, also if it was shown again in the meantime.
+      const all = [...new Set([...held.get(p) ?? [], ...(spare && told?.get(p)) || []])], stay = all.filter((x) => !all.some((o) => o !== x && within(o, x)));
       if (stay.length && spare) {
         const rest = await restOf(p, stay), gone = []; for (const x of rest.gone) if (await discard(x, permanent).catch(() => false)) gone.push(x);
         out.push({ ok: false, kept: rest.kept.length, gone, left: rest.gone.length - gone.length });
@@ -284,8 +290,8 @@ on('vault-recover', async ({ paths, show }, w) => {
   if (!show && done.length) saveSettings({ recent: settings.recent.filter((r) => !done.some((p) => within(p, path.resolve(r)))) });
   return { done, recent: settings.recent };
 });
-on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(password); });
-on('vault-unprotect', (secret, w) => { needOpen(w); return vault.dropPassword(secret); });
+on('vault-password', async (password, w) => { needOpen(w); const code = await vault.setPassword(password); tellVault(w, true); return code; });
+on('vault-unprotect', async (secret, w) => { needOpen(w); const r = await vault.dropPassword(secret); if (r.ok) tellVault(w); return r; });
 on('vault-list', (_, w) => { needOpen(w); if (process.platform !== 'linux') return vault.list(); const mounts = readMounts(); return vault.list().map((d) => ({ ...d, disk: diskName(d.path, mounts) })); });
 on('vault-add', (paths) => keep(paths.map(guard)));
 on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });

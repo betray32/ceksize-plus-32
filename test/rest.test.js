@@ -11,3 +11,8 @@ test('all but the hidden folders goes, in the largest pieces, and nothing if one
   const r = await restOf(dir, [P('a', 'b', 'Secreta')]); assert.deepEqual(r.kept, [P('a', 'b', 'Secreta')]); assert.deepEqual(r.gone.sort(), [P('a', 'b', 'f.txt'), P('a', 'b', 'other'), P('a', 'c'), P('link'), P('Secreta 2'), P('Ñandú')].sort());
   assert.deepEqual(await restOf(P('a', 'c'), [P('a', 'c')]), { gone: [], kept: [P('a', 'c')] }); await assert.rejects(restOf(dir, [P('a', 'b', 'Secreta'), P('a', 'missing')]), /hidden/);
 });
+test('on Linux the file that hides a folder stays with it, and only there', async (t) => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-rest-'))), P = (...a) => path.join(dir, ...a); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const d of ['Secret', 'other']) fs.mkdirSync(P(d)); for (const d of ['.hidden', 'other/.hidden']) fs.writeFileSync(P(d), 'Secret\n');
+  assert.deepEqual(await restOf(dir, [P('Secret')], 'linux'), { gone: [P('other')], kept: [P('Secret')] });
+});
