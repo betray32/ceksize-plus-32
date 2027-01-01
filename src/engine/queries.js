@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { F_DIR, F_LINK, F_DENIED, F_TWIN } from './store.js';
 import { weigher } from './layouts.js';
+import { neededByCamera } from './cameras.js';
 import { CATEGORIES } from '../shared/categories.js';
 
 export function describe(store, i) {
@@ -40,6 +41,29 @@ function heaviest(n, weigh) {
 }
 
 const withPath = (store, i) => ({ ...describe(store, i), path: store.path(i) });
+
+// ---------- what a camera took ----------
+const PHOTO = /\.(jpe?g|hif|heic|heif)$/i, RAWS = /\.(arw|sr2|srf|nef|nrw|dng|cr2|cr3|orf|pef|raf|rw2|srw)$/i, FILM = /\.(mp4|mov|mxf|mts|m2ts|avi)$/i;
+// A disk, or a copy of one, with the folders where cameras put what they take.
+export function fromCamera(store) {
+  for (const i of store.children(0)) { if (!store.isDir(i)) continue; const n = store.name(i).toUpperCase(); if (n === 'DCIM') return true; if (n === 'PRIVATE' && store.children(i).some((c) => store.isDir(c) && store.name(c).toUpperCase() === 'M4ROOT')) return true; }
+  return false;
+}
+// Each shot once, the newest first: the RAW and the JPG of a photo go together, and a video goes with its small picture.
+export function shots(store, dir, { limit = 20000 } = {}) {
+  const by = new Map(), covers = new Map(), key = (i, n) => store.parent[i] + '|' + n.replace(/\.[^.]*$/, '').toLowerCase();
+  store.walk(dir, (i) => {
+    if (store.flags[i] & F_LINK) return false;
+    const n = store.name(i); if (store.isDir(i)) return !/^sub$/i.test(n) || !/^m4root$/i.test(store.name(store.parent[i])) ? undefined : false;   // the small copies of the videos
+    if (/^thmbnl$/i.test(store.name(store.parent[i]))) { covers.set(n.replace(/T\d\d\.[^.]*$/i, '').toLowerCase(), i); return; }
+    const kind = PHOTO.test(n) ? 'photo' : RAWS.test(n) ? 'raw' : FILM.test(n) ? 'video' : null; if (!kind || n.startsWith('._')) return;
+    const k = key(i, n) + (kind === 'video' ? '|v' : ''), s = by.get(k) ?? {}; s[s[kind] === undefined ? kind : kind + i] = i; by.set(k, s);
+  });
+  const out = [], sums = { raw: 0, photo: 0, video: 0 };   // what each kind takes
+  for (const s of by.values()) { for (const [k, i] of Object.entries(s)) sums[k.replace(/\d+$/, '')] += store.alloc[i]; const ids = Object.values(s), main = s.photo ?? s.raw ?? s.video, d = withPath(store, main), raw = s.raw === undefined ? null : store.path(s.raw), cover = s.video === undefined ? undefined : covers.get(d.name.replace(/\.[^.]*$/, '').toLowerCase());
+    out.push({ ...d, video: s.video !== undefined, raw, pair: s.photo !== undefined && !!raw, both: ids.reduce((a, i) => a + store.alloc[i], 0), small: cover === undefined ? raw ?? d.path : store.path(cover) }); }
+  return { total: out.length, sums, list: out.sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? 1 : -1)).slice(0, limit) };
+}
 
 export function largest(store, dir, { metric = 'alloc', limit = 500, cat = -1 } = {}) {
   const top = heaviest(limit, weigher(store, metric === 'count' ? 'alloc' : metric));
@@ -176,7 +200,8 @@ export async function emptyFolders(store, dir, { limit = 5000, atOnce = 8 } = {}
   const look = async () => {
     while (queue.length && out.length < limit) {
       const i = queue.pop();
-      if (!shut.has(i) && await holdsNothing(store.path(i))) out.push(i);
+      if (neededByCamera(store.path(i), process.platform, fs.existsSync)) queue.push(...store.children(i).filter(bare));   // empty, but the camera wants it there
+      else if (!shut.has(i) && await holdsNothing(store.path(i))) out.push(i);
       else queue.push(...store.children(i).filter(bare));   // part of it may still be empty
     }
   };

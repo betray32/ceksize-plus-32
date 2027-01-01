@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readMounts } from '../engine/mounts.js';
 import { fold } from '../shared/names.js';
+import { neededByCamera } from '../engine/cameras.js';
 
-export function protectedReason(target, { platform = process.platform, home, env = process.env, mounts = platform === 'linux' ? readMounts().map((m) => m.path) : [] } = {}) {
+export function protectedReason(target, { platform = process.platform, home, env = process.env, mounts = platform === 'linux' ? readMounts().map((m) => m.path) : [], has = fs.existsSync } = {}) {
   const P = platform === 'win32' ? path.win32 : path.posix;
   if (!P.isAbsolute(target)) return 'relative';
   const norm = (p) => fold(P.resolve(p), platform);
@@ -14,6 +15,7 @@ export function protectedReason(target, { platform = process.platform, home, env
   // Where other disks appear: deleting one of these would empty the whole disk.
   if (platform === 'darwin' && /^\/volumes\/[^/]+$/.test(t)) return 'drive';
   if (mounts.some((m) => m === t || m.startsWith(t + '/'))) return 'drive';
+  if (neededByCamera(P.resolve(target), platform, has)) return 'camera';
   const within = (dir) => t === norm(dir) || t.startsWith(norm(dir) + P.sep);
   const contains = (dir) => norm(dir).startsWith(t + P.sep);
 

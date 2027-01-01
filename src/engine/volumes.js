@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readMounts, disks } from './mounts.js';
+import { devices } from './drives.js';
 
 let label = () => '', kind = () => 0, letters = null;
 if (process.platform === 'win32') {
@@ -45,7 +46,9 @@ export async function volumes() {
       return total ? { path: root, name: process.platform === 'win32' ? label(root) : root === '/' ? '' : path.basename(root), ...(process.platform === 'win32' && { kind: kind(root) }), total, free: s.bavail * s.bsize } : null;
     } catch { return null; }
   }));
-  return found.filter(Boolean);
+  const list = found.filter(Boolean), held = await devices(list.map((v) => v.path)).catch(() => new Map());
+  for (const v of list) { const d = held.get(v.path); if (d) v.device = { id: d.id, name: d.name, camera: d.camera, slot: d.slot, image: d.image }; }
+  return list;
 }
 
 // Tells when a disk appears or goes. Only the list of places is looked at, so sleeping disks are left alone.

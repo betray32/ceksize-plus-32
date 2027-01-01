@@ -48,6 +48,19 @@ NODES = [(584, 92, 621, 129), (459, 134, 497, 172), (344, 201, 396.5, 253.5), (2
 FOLDERS = [(506.5, 173.5, 742.5, 389.5, 210, 592, 618.5, 12), (247.5, 333, 424, 501, 358, 322, 341, 10.5), (832.5, 352.5, 1005.5, 510, 376.5, 908, 926, 10.5), (151.5, 552.5, 237.5, 633, 565, 190, 199.5, 6.5),
            (1022.5, 564, 1109.5, 646, 576.5, 1061, 1070, 6.5), (274, 667, 397.5, 780.5, 684.5, 326, 338.5, 8), (876.5, 723, 983.5, 821.5, 738, 924, 935, 7.5)]
 
+# Everything upright or level sits on even numbers, and every line is an even number of pixels wide at half size:
+# at 586 px, the size in the usual window, no edge falls between two pixels.
+even = lambda v: round(v / 2) * 2
+def snap(points):
+    out = [list(p) for p in points]
+    for a, b in zip(points, points[1:]):
+        for k in (0, 1):
+            if a[k] == b[k]: out[points.index(a)][k] = out[points.index(b)][k] = even(a[k])
+    return tuple(map(tuple, out))
+TRACES = [(max(8, round(w / 4) * 4), *snap(p)) for w, *p in TRACES]
+NODES = [tuple(map(even, b)) for b in NODES]
+FOLDERS = [(*map(even, f[:7]), round(f[7] / 4) * 4) for f in FOLDERS]
+
 TIME = 1.15   # seconds until the last tip is lit
 n = lambda v: f'{v:.1f}'.rstrip('0').rstrip('.')
 
@@ -104,9 +117,9 @@ for i, (w, p) in sorted(enumerate(lit), key=lambda t: t[1][0]):
 
 # The two middle roots bend into their square with a rounded corner.
 BEND = 'M513 1108.4L502 1119.5H490V1127.5H511Q518 1127.5 525.5 1122.4L528 1112Z'
-nodes, outlines = [f'<path class="n" fill="{colour(510, 1121)}" d="{BEND}"/>', f'<path class="n" fill="{colour(744, 1121)}" transform="translate(1254.5 0) scale(-1 1)" d="{BEND}"/>'], []
+nodes, outlines = [f'<path class="n" fill="{colour(510, 1121)}" d="{BEND}"/>', f'<g transform="translate(1254.5 0) scale(-1 1)"><path class="n" fill="{colour(744, 1121)}" d="{BEND}"/></g>'], []
 for x0, y0, x1, y1 in NODES:
-    s, edge = min(x1 - x0, y1 - y0), 0; edge = s * .15; cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    s, edge = min(x1 - x0, y1 - y0), 0; edge = max(4, even(s * .15)); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     rim = colour(cx, y0 + edge * .55); far, d = when(cx, cy)
     if far: d = when(cx, y1)[1] if not when(cx, y1)[0] else 1120 - cy
     nodes.append(f'<g class="n" style="animation-delay:{min(TIME, d * pace):.2f}s"><rect x="{n(x0)}" y="{n(y0)}" width="{n(x1 - x0)}" height="{n(y1 - y0)}" rx="{n(s * .085)}" fill="{rim}"/><rect x="{n(x0 + edge)}" y="{n(y0 + edge)}" width="{n(x1 - x0 - 2 * edge)}" height="{n(y1 - y0 - 2 * edge)}" rx="{n(s * .03)}" fill="{colour(cx, cy, 3)}"/></g>')
@@ -120,11 +133,11 @@ for i, (x0, y0, x1, y1, body, tab, notch, w) in enumerate(FOLDERS):
     defs.append(f'<linearGradient id="f{i}" x2="0" y2="1">' + ''.join(f'<stop offset="{f}" stop-color="{colour(cx - (cx - x0) * .35, inside(f if f else .03))}"/>' for f in (0, .2, .35, .5, .65, .8, .92)) + f'<stop offset="1" stop-color="{colour(cx, y1 - w * 1.5)}"/></linearGradient>')
     defs.append(f'<linearGradient id="e{i}" x2="0" y2="1"><stop stop-color="{colour(x0 + (tab - x0) * .5, y0 + h)}"/><stop offset=".45" stop-color="{colour(x0 + h, (y0 + y1) / 2)}"/><stop offset="1" stop-color="{colour(cx, y1 - h)}"/></linearGradient><clipPath id="c{i}"><path d="{d}"/></clipPath>')
     far, s = when(cx, y1); s = s if not far else 1120 - y1
-    folders.append(f'<g class="n" style="animation-delay:{min(TIME, s * pace):.2f}s"><path fill="url(#f{i})" d="{d}"/><g clip-path="url(#c{i})"><path filter="url(#in)" fill="none" stroke="{colour(x0 + h, y1 - R * 2)}" stroke-width="{n(w * 2.2)}" stroke-opacity=".75" d="{d}"/></g><path fill="none" stroke="url(#e{i})" stroke-width="{n(w)}" stroke-linejoin="round" d="{d}"/></g>')
+    folders.append(f'<g class="n" style="animation-delay:{min(TIME, s * pace):.2f}s"><path fill="url(#f{i})" d="{d}"/><g clip-path="url(#c{i})"><path filter="url(#in)" fill="none" stroke="{colour(x0 + h, y1 - R * 2)}" stroke-width="{n(w * 1.7)}" stroke-opacity=".6" d="{d}"/></g><path fill="none" stroke="url(#e{i})" stroke-width="{n(w)}" stroke-linejoin="round" d="{d}"/></g>')
 
 shapes = ''.join(f'<path stroke-width="{n(w)}" d="M{"L".join(n(x) + " " + n(y) for x, y in p)}"/>' for w, p in lit)
 glow = f'<g class="g" filter="url(#glow)"><g fill="none" stroke="#0a5ce0">{shapes}</g>' + ''.join(f'<rect x="{n(a)}" y="{n(b)}" width="{n(c - a)}" height="{n(d - b)}" fill="#0a94f0"/>' for a, b, c, d in NODES) + ''.join(outlines) + '</g>'
-css = '.t{fill:none;stroke-linejoin:miter;stroke-dasharray:1 2;animation:t linear both}.n{animation:n .28s ease-out both}.g{animation:g .6s 1s ease-out both}@keyframes t{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes n{from{opacity:0}}@keyframes g{from{opacity:0}}'
-svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="42 42 1170 1170"><style>{css}</style><defs><filter id="glow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="12"/></filter><filter id="in" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>{"".join(defs)}</defs>{glow}{"".join(traces)}{"".join(nodes)}{"".join(folders)}</svg>\n'
+css = '.t{fill:none;stroke-linejoin:miter;stroke-dasharray:1 2;animation:t linear both}.n{transform-box:fill-box;transform-origin:center;animation:n .3s cubic-bezier(.2,1.3,.4,1) both}.g{animation:g .6s 1s ease-out both}@keyframes t{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes n{from{transform:scale(0)}}@keyframes g{from{opacity:0}}'
+svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="42 42 1172 1172"><style>{css}</style><defs><filter id="glow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="12"/></filter><filter id="in" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>{"".join(defs)}</defs>{glow}{"".join(traces)}{"".join(nodes)}{"".join(folders)}</svg>\n'
 (root / 'src/ui/assets/splash.svg').write_text(svg, encoding='utf8', newline='\n')
 print(len(svg), 'bytes; last tip at', TIME, 's')

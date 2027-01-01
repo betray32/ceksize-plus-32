@@ -17,7 +17,7 @@ let store = null, aside = null, running = null, sizing = null, made = [], later 
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
 const send = (event, data) => port?.postMessage({ event, ...data });
-const totals = (s) => ({ ...queries.describe(s, 0), deniedCount: s.denied });
+const totals = (s) => ({ ...queries.describe(s, 0), deniedCount: s.denied, shots: queries.fromCamera(s) });
 
 // The closest folder to a path that the scan knows, and the names still missing to reach it. Null if the path is outside.
 function find(s, path) {
@@ -122,6 +122,7 @@ const methods = {
   search: ({ id, ...o }) => queries.search(at(id), id, o),
   checkup: ({ id }) => checkup(at(id), id),
   study: ({ id }) => { const s = at(id); return { cats: queries.kinds(s, id).cats, buckets: queries.ages(s, id).buckets }; },
+  shots: ({ id }) => queries.shots(at(id), id),
   empties: ({ id }) => queries.emptyFolders(at(id), id),
   async duplicates({ id, min }) {
     if (dupes) dupes.cancelled = true;

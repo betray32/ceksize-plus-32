@@ -20,7 +20,7 @@ const PATHS = {
   less: 'M12 5v14M6 13l6 6 6-6', spark: 'M12 3l1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5M16.500 18.500h5', pulse: 'M3 12h4l3-8 4 16 3-8h4', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', phone: 'M8 3h8v18H8zM11 18h2', twins: 'M8 8h12v12H8zM4 16V4h12',
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M4 11V8.5A3.5 3.5 0 0 1 7.5 5h9A3.5 3.5 0 0 1 20 8.5V11M3.5 11h17v8.5h-17zM10.5 11v3.500h3V11', padlock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
-  look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', play: 'M8 5.5v13l10.500-6.500z', close: 'M6 6l12 12M18 6L6 18', computer: 'M3 5h18v11H3zM9 20h6M12 16v4', camera: 'M3 8h4.5L9 5.5h6L16.500 8H21v11H3zM12 9.500a3.700 3.700 0 1 0 0 7.400 3.700 3.700 0 0 0 0-7.400zM18 10.800h.01', stick: 'M8 9h8v9.500a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2zM9.500 9V3.500h5V9M11.300 6h.01M12.700 6h.01', outer: 'M5 4h14v16H5zM5 15h14M15.500 17.500h.01M8.500 17.500h3', network: 'M9 3.500h6v5H9zM3.500 15.500h6v5h-6zM14.500 15.500h6v5h-6zM12 8.500V12M6.500 15.500V12h11v3.500', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11.5v4.500M12 8.200h.01', github: 'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12z', pin: 'M9 3h6l-.8 6.5 3.3 3.5v2h-11v-2l3.3-3.5zM12 15v6', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', leave: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5', restore: 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4.500', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
@@ -80,8 +80,8 @@ const events = {
   },
   // A disk was connected, or is gone.
   disks(m) {
-    vols = m.list; diskButton(); fillDisks(); if (!S.rootPath) drawDisks(m.list, true); const name = (v) => (v.name ? v.name + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
-    if (m.added.length || m.removed.length) toast([...m.added.map((v) => t('diskIn', name(v))), ...m.removed.map((v) => t('diskOut', name(v)))].join('. '));
+    vols = m.list; diskButton(); fillDisks(); if (!S.rootPath) { if (going.size) redraw = true; else drawDisks(m.list, true); } m.removed = m.removed.filter((v) => !going.has(v.device?.id)); const name = (v) => (v.name || v.device?.name ? (v.device?.name || v.name) + ' (' + v.path.replace(/\\$/, '') + ')' : v.path.replace(/\\$/, ''));
+    if (m.added.length || m.removed.length) { const once = (l) => [...Map.groupBy(l, (v) => v.device?.id ?? v.path).values()].map((g) => (g[1] ? g[0].device.name || name(g[0]) : name(g[0]))); toast([...once(m.added).map((n) => t('diskIn', n)), ...once(m.removed).map((n) => t('diskOut', n))].join('. ')); }
   },
   dupes(m) { const n = $('#dupebar'); if (n) { n.firstChild.style.width = percentWidth(m.read / (m.total || 1)); $('#dupestage').textContent = t('dupes' + m.stage); } },
 };
@@ -172,24 +172,52 @@ function drawRecent() {
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
 let diskTurn = 0;
-const named = (v) => v.name || (info.platform === 'win32' ? t({ 2: 'removableDisk', 4: 'networkDisk', 5: 'discDrive' }[v.kind] ?? 'localDisk') : '');   // as the Explorer calls a disk without a name
+const TINY = 512 * 2 ** 20;   // what a camera shows next to its cards: its own programs
+const named = (v) => v.name && !(v.device?.camera && v.total < TINY) ? v.name : v.device?.camera ? (v.total < TINY ? t('camTools') : t('cardN', v.device.slot + 1)) : info.platform === 'win32' ? t({ 2: 'removableDisk', 4: 'networkDisk', 5: 'discDrive' }[v.kind] ?? 'localDisk') : '';   // as the Explorer calls a disk without a name
+// The devices being let go, by their id: 'leaving', 'free' or why not. The list waits for them, so that nothing jumps while they go.
+const going = new Map(); let redraw = false;
+// The list may be drawn again meanwhile, so the card is looked for each time.
+const cardOf = (id) => [...document.querySelectorAll('.device')].find((c) => c.dataset.id === id);
+function sayState(card, id) {
+  const s = going.get(id), off = s === 'leaving' || s === 'free'; if (!card || !s) return;
+  card.dataset.state = s; card.querySelector('.say').textContent = t({ leaving: 'ejecting', free: 'ejected' }[s] ?? 'eject_' + s); card.querySelector('.rows').inert = off; card.querySelector('.eject').disabled = off;
+}
+async function letGo(id, verb) {
+  if (going.has(id)) return; const turnTo = (s) => { going.set(id, s); sayState(cardOf(id), id); }; turnTo('leaving');
+  const [bad] = await Promise.all([host.call(verb, id).catch(() => 'failed'), new Promise((r) => setTimeout(r, 1100))]);   // long enough to be seen
+  if (bad) { turnTo(bad === 'missing' ? 'failed' : bad); going.delete(id); if (bad === 'missing') toast(t('unmount_missing')); else if (document.activeElement === document.body) cardOf(id)?.querySelector('.eject').focus(); }
+  else { turnTo('free'); await new Promise((r) => setTimeout(r, 2200)); cardOf(id)?.classList.add('gone'); await new Promise((r) => setTimeout(r, calm() ? 0 : 420)); going.delete(id); redraw = true; }
+  if (redraw && !going.size) { redraw = false; const list = await ask('volumes').catch(() => vols); vols = list; if (!S.rootPath && !going.size) drawDisks(list); }
+}
 async function drawDisks(list, again) {
   const mine = ++diskTurn, { off, on } = info.platform === 'linux' ? await host.call('blocks') : { off: [], on: [] }; if (mine !== diskTurn || S.rootPath) return;
   // A disk just plugged in takes a moment to say what it holds.
-  if (again) setTimeout(() => { if (mine === diskTurn && !S.rootPath) drawDisks(list); }, 1500);
+  if (again) setTimeout(() => { if (mine === diskTurn && !S.rootPath) { if (going.size) redraw = true; else ask('volumes').then((l) => { if (mine === diskTurn && !S.rootPath) drawDisks(vols = l); }, () => {}); } }, 1500);
   const cur = document.activeElement, path = cur?.closest('#volumes') && cur.dataset.path;
-  // Turns the button while the system works, or asks for its password. The list itself changes when the disk does.
-  const act = (verb, d, name) => async (e) => {
+  const mount = (d, name) => async (e) => {
     const b = e.currentTarget; b.disabled = true; b.classList.add('working');
-    const bad = await host.call(verb, d.device).catch(() => 'failed'); b.disabled = false; b.classList.remove('working');
-    if (bad) toast(t(verb + '_' + bad, name)); else if (verb === 'unmount') toast(t('unmounted', name));
+    const bad = await host.call('mount', d.device).catch(() => 'failed'); b.disabled = false; b.classList.remove('working'); if (bad) toast(t('mount_' + bad, name));
   };
-  const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
-  $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
-    el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: named(v) })),
-    el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
-    el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v))),
-    ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
+  const row = (v) => el('button', { class: 'vol' + (v.device?.camera && v.total < TINY ? ' small' : ''), 'data-path': v.path, onclick: () => start(v.path) },
+    el('b', { textContent: bare(v.path) }), el('span', { class: 'name', textContent: v.name === bare(v.path) ? '' : named(v) }), el('span', { class: 'room', textContent: t('free', bytes(v.free), bytes(v.total)) }),
+    el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })));
+  const card = (cls, sign, title, kind, rows, out) => {
+    const c = el('section', { class: 'device ' + cls, 'aria-label': title }, el('header', {}, el('span', { class: 'sign' }, icon(sign), out && el('i', { class: 'orbit' }), out && icon('check', 'done')), el('div', { class: 'who' }, el('h2', { textContent: title }), el('span', { class: 'say', role: out && 'status', textContent: kind })),
+      out && el('button', { class: 'plain eject', 'data-path': 'eject ' + out.id, 'aria-label': t(out.word) + ': ' + title, onclick: () => letGo(out.id, out.verb) }, icon('eject'), t(out.word))), el('div', { class: 'rows' }, ...rows));
+    if (out) { c.dataset.id = out.id; sayState(c, out.id); } return c;
+  };
+  // What can be unplugged is apart from what cannot: one card for each thing that the person has in the hand.
+  const held = new Map(), here = [], net = [];
+  for (const v of list) {
+    const d = on.find((x) => x.path === v.path), g = v.device ?? (d && { id: d.device, name: v.name || bare(v.path), linux: true });
+    if (g) held.set(g.id, [...(held.get(g.id) ?? []), { ...v, device: g }]); else (v.kind === 4 ? net : here).push(v);
+  }
+  const mainOnes = [here.length && card('here', 'computer', t('hereGroup'), '', here.map(row)), net.length && card('net', 'network', t('netGroup'), '', net.map(row))].filter(Boolean);
+  const outer = [...held.values()].sort((a, b) => !!b[0].device.camera - !!a[0].device.camera).map((l) => { const d = l[0].device, big = l.some((v) => v.kind === 3); l.sort((a, b) => d.camera ? (a.device.slot ?? 0) - (b.device.slot ?? 0) : 0);
+    const kind = t(d.camera ? 'kindCamera' : d.image ? 'kindImage' : big ? 'kindOuter' : info.platform === 'win32' ? 'kindStick' : 'kindOuter'); return card(d.camera ? 'camera' : 'outer', d.camera ? 'camera' : big ? 'outer' : 'stick', d.name || kind, d.name ? kind : '', l.map(row), { id: d.id, verb: d.linux ? 'unmount' : 'eject', word: d.linux ? 'unmount' : 'eject' }); });
+  if (off.length) outer.push(card('off', 'plug', t('notMounted'), '', off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('b', { textContent: name }), el('span', { class: 'name', textContent: d.name ? d.device : '' }), el('span', { class: 'room', textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: mount(d, name) }, icon('plug'), t('mount'))); })));
+  $('#start').classList.toggle('both', outer.length > 0);
+  $('#volumes').replaceChildren(el('div', { class: 'side' }, ...mainOnes), ...(outer.length ? [el('div', { class: 'side' }, ...outer)] : []));
   if (path) [...$('#volumes').querySelectorAll('[data-path]')].find((b) => b.dataset.path === path)?.focus();
 }
 function notice() {
@@ -491,10 +519,14 @@ function openCheck(view = 'clean', open = null) {
   S.check = { flips: new Map(), ...S.check, view, open }; S.next = null; modes(); reading();
   $('#split').hidden = true; $('#checkup').hidden = false; $('#checkup').scrollTop = 0; $('#checkup').replaceChildren(waitBox(t(view === 'look' ? 'studying' : 'checking'), 140)); drawCheck(true);
 }
-function openNext() { const view = S.next; S.next = null; openCheck(view); }
+function openNext() {
+  const view = S.next; if (view === 'photos' && !fromCamera()) { if (!S.scanning) { S.next = null; modes(); } return; }   // not seen yet, or a disk without any
+  S.next = null; openCheck(view);
+}
 // The ways of looking at what is on screen. They also open during the scan, with what has been read so far.
-const MODE_BUTTONS = [['explore', null, 'reveal', 'explore', 'exploreTip'], ['study', 'look', 'pulse', 'study', 'studyTip'], ['check', 'clean', 'spark', 'checkup', 'checkupTip']];
-function modes() { const now = S.next ?? S.check?.view ?? null; for (const [id, view] of MODE_BUTTONS) $('#' + id).setAttribute('aria-pressed', String(view === now)); }
+const MODE_BUTTONS = [['explore', null, 'reveal', 'explore', 'exploreTip'], ['photos', 'photos', 'camera', 'photos', 'photosTip'], ['study', 'look', 'pulse', 'study', 'studyTip'], ['check', 'clean', 'spark', 'checkup', 'checkupTip']];
+const fromCamera = () => !!S.root?.shots && (info.platform === 'linux' || !!diskNow()?.device);   // on a camera or its card: a folder with a copy is like any other
+function modes() { $('#photos').hidden = !fromCamera() && (S.next ?? S.check?.view) !== 'photos'; const now = S.next ?? S.check?.view ?? null; for (const [id, view] of MODE_BUTTONS) $('#' + id).setAttribute('aria-pressed', String(view === now)); }
 function showAs(view) {
   if (!S.root || !S.focusInfo) { S.next = view; return modes(); }   // nothing read yet: it opens in a moment
   S.next = null; if (view) { if (S.check?.view !== view) openCheck(view); } else if (S.check) leaveCheck(); else modes();
@@ -549,7 +581,7 @@ function ring(r) {
 let readTimer = 0;
 function reading() {
   const box = $('#reading'), hide = () => { box.hidden = true; box.className = ''; box.replaceChildren(); };
-  if (!S.check || !S.root || (!S.scanning && (S.partial || box.hidden))) { clearTimeout(readTimer); return hide(); }
+  if (!S.check || S.check.view === 'photos' || !S.root || (!S.scanning && (S.partial || box.hidden))) { clearTimeout(readTimer); return hide(); }
   const set = (n, text) => { if (n.textContent !== text) n.textContent = text; }, disk = diskRead(), name = disk?.name || base(S.rootPath) || S.rootPath;
   if (!S.scanning) {   // all of it: say so for a moment
     if (box.classList.contains('done')) return; box.classList.add('done'); box.querySelector('.track').classList.remove('open'); box.querySelector('.track i').style.width = '100%';
@@ -568,12 +600,49 @@ function reading() {
 let checkTurn = 0, checkNext = 0, pressing = false;
 // A button drawn again between pressing and releasing it would lose the click.
 for (const [on, off, is] of [['pointerdown', ['pointerup', 'pointercancel'], () => true], ['keydown', ['keyup', 'blur'], (e) => e.key === ' ' || e.key === 'Enter']]) { $('#checkup').addEventListener(on, (e) => { if (is(e)) pressing = true; }); for (const x of off) addEventListener(x, () => setTimeout(() => { pressing = false; })); }
+// The photos and videos of a camera, by day. Nothing here changes the card.
+async function drawPhotos(first) {
+  const mine = ++checkTurn, state = S.check, box = $('#checkup'); let got; try { got = await ask('shots', { id: S.focus }); } catch (e) { if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
+  if (mine !== checkTurn || state !== S.check) return;
+  const mark = S.focus + ' ' + got.total + ' ' + got.list.reduce((a, d) => a + d.both, 0); if (!first && state.mark === mark && box.querySelector('.photos')) return; state.mark = mark;
+  const films = got.list.filter((d) => d.video), stills = got.list.filter((d) => !d.video), only = films.length && stills.length ? state.only ?? null : null, list = only === 'photo' ? stills : only === 'video' ? films : got.list, disk = diskNow(), top = first ? 0 : box.scrollTop, sum = (l) => l.reduce((a, d) => a + d.both, 0);
+  box.ariaLabel = t('photos'); box.classList.toggle('enter', !!first);
+  const chip = (k, text, l) => el('button', { 'aria-pressed': String(only === k), 'data-key': 'only ' + k, onclick: () => { state.only = k; state.mark = ''; drawPhotos().then(() => box.querySelector(`[data-key="only ${k}"]`)?.focus()); } }, text + ' ', el('small', { textContent: num(l.length) }));
+  const days = [...Map.groupBy(list, (d) => new Date(d.mtime * 1000).toDateString())], full = new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), room = disk && stills.length ? Math.floor(disk.free / (sum(stills) / stills.length)) : 0;
+  const shot = (d) => el('button', { class: 'shot' + (d.video ? ' film' : ''), title: d.name, 'aria-label': d.name, onclick: () => viewShot(list, list.indexOf(d)) },
+    online(d) ? icon('camera') : el('img', { src: previewUrl(d.small) + '&small=1', alt: '', loading: 'lazy', decoding: 'async', onload: (e) => e.currentTarget.classList.add('in'), onerror: (e) => e.currentTarget.replaceWith(icon(d.video ? 'play' : 'camera')) }),
+    d.video ? el('span', { class: 'go' }, icon('play')) : null, el('span', { class: 'tag', textContent: d.pair ? 'RAW + JPG' : d.name.split('.').pop().toUpperCase() }));
+  box.replaceChildren(el('div', { class: 'in photos' },
+    el('header', {}, el('div', {}, el('h2', { textContent: got.total ? [stills.length && t('shotsN', num(stills.length)), films.length && t('filmsN', num(films.length))].filter(Boolean).join(', ') : t('noShots') }),
+      el('p', { textContent: [got.total ? bytes(sum(got.list)) : '', room > 0 ? t('roomFor', num(room)) : '', got.total > got.list.length ? t('shotsMore', num(got.list.length)) : ''].filter(Boolean).join(' · ') })),
+      films.length && stills.length ? el('div', { class: 'sides', role: 'group', 'aria-label': t('photos') }, chip(null, t('shotsAll'), got.list), chip('photo', t('photos'), stills), chip('video', t('onlyFilms'), films)) : null),
+    ...days.map(([, l]) => el('section', {}, el('h3', {}, full.format(l[0].mtime * 1000), el('small', { textContent: num(l.length) })), el('div', { class: 'wall' }, ...l.map(shot))))));
+  box.scrollTop = top;
+}
+// One photo or video as large as the window lets it be, with the rest a key away.
+function viewShot(list, i) {
+  const body = el('div', { class: 'frame' }), name = el('h2'), facts = el('p'), side = (step, art, text) => el('button', { class: 'icon turn ' + art, 'aria-label': t(text), title: t(text), onclick: () => show(i + step) }, icon('chevron')), back = side(-1, 'back', 'before'), on = side(1, 'on', 'after');
+  const show = (n) => {
+    if (n < 0 || n >= list.length) return; i = n; const d = list[i], held = document.activeElement; quiet(body);
+    name.textContent = d.name; facts.textContent = [full(d.mtime), bytes(d.both), d.pair ? 'RAW + JPG' : ''].filter(Boolean).join(' · '); back.disabled = i === 0; on.disabled = i === list.length - 1; if (held?.disabled || held === document.body) (back.disabled ? on : back).focus();
+    const small = () => el('img', { src: previewUrl(d.small) + '&small=1', alt: d.name }), failed = (e) => e.currentTarget.replaceWith(d.video ? el('div', { class: 'cannot' }, small(), el('p', { textContent: t('noPlay') })) : small());
+    body.replaceChildren(d.video ? el('video', { src: previewUrl(d.path), poster: previewUrl(d.small) + '&small=1', controls: true, autoplay: true, onerror: failed, onloadedmetadata: (e) => { if (!e.currentTarget.videoWidth) failed(e); } }) : el('img', { src: previewUrl(/\.jpe?g$/i.test(d.name) || !d.raw ? d.path : d.raw), alt: d.name, onerror: failed }));
+  };
+  const full = (s) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(s * 1000);
+  dialog('view shots', el('header', {}, el('div', {}, name, facts), el('button', { class: 'icon', 'aria-label': t('close'), title: t('close'), onclick: closeDialog }, icon('close'))), el('div', { class: 'stage' }, back, body, on),
+    el('div', { class: 'end' }, el('button', { class: 'plain', onclick: () => reveal(list[i]) }, icon('reveal'), t('reveal')), el('button', { class: 'plain', onclick: () => openItem(list[i]) }, icon('open'), t('open'))));
+  $('#dialog').onkeydown = (e) => { if (!body.isConnected || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'VIDEO') return; const step = { ArrowLeft: -1, ArrowRight: 1, Home: -i, End: list.length - 1 - i }[e.key]; if (step !== undefined) { e.preventDefault(); show(i + step); } };
+  show(i); (on.disabled ? back.disabled ? body : back : on).focus();
+}
+// A video that is no longer on screen lets go of its file: the disk could not be ejected otherwise.
+const quiet = (n) => { for (const v of n.querySelectorAll('video, audio')) { v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); } };
 async function drawCheck(first) {
+  if (S.check?.view === 'photos') return drawPhotos(first);
   if (!first && S.scanning && (pressing || performance.now() < checkNext)) return;
   const mine = ++checkTurn, state = S.check, box = $('#checkup'), live = S.scanning, began = performance.now(); if (!state) return; checkNext = Infinity;
-  let got; try { got = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null]); } catch (e) { if (mine === checkTurn) checkNext = 0; if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
+  let got; try { got = await Promise.all([ask('checkup', { id: S.focus }), state.view === 'look' ? ask('study', { id: S.focus }) : null, state.view === 'look' ? Promise.race([S.history, new Promise((r) => setTimeout(r, 2500, null))]) : null, state.view === 'look' && fromCamera() ? ask('shots', { id: S.focus }) : null]); } catch (e) { if (mine === checkTurn) checkNext = 0; if (mine === checkTurn && state === S.check) { leaveCheck(); toast(reason(e)); } return; }
   if (mine !== checkTurn) return; checkNext = performance.now() + Math.max(1000, 4 * (performance.now() - began));   // the reading goes first
-  if (state !== S.check || (live && pressing && !first)) return; const [found, more_, past_] = got, r = withBin(found);
+  if (state !== S.check || (live && pressing && !first)) return; const [found, more_, past_, taken] = got, r = withBin(found);
   const top = first ? 0 : box.scrollTop, held = !first && box.contains(document.activeElement) ? document.activeElement.dataset.key : null, disk = diskNow(), win = r.safe + r.review, after = disk && bytes(disk.free + (r.safe || win)), name = base(S.focusInfo.name) || S.rootPath;
   const chip = (safe) => el('span', { class: 'level ' + (safe ? 'sure' : 'review') }, icon(safe ? 'check' : 'eye'), t(safe ? 'levelSafe' : 'levelReview'));
   const hero = el('section', { class: 'hero' }, el('div', { class: 'ring' }, ring(r), el('div', {}, icon(win ? 'spark' : 'check'))),
@@ -598,7 +667,7 @@ async function drawCheck(first) {
     return el('article', { class: 'card' + (opened ? ' open' : ''), 'data-group': g.key, style: `--i:${i}` }, head, el('div', { class: 'body', inert: !opened }, el('div', {}, el('p', { class: 'hint', textContent: t('g_' + g.key + 'Tip') }), el('ul', {}, ...rows), g.count > g.items.length ? el('p', { class: 'hint', textContent: t('truncated', num(g.count - g.items.length)) }) : null,
       live ? el('div', { class: 'foot later' }, el('p', { class: 'hint' }, icon('clock'), t('sendLater'))) : el('div', { class: 'foot' }, bin ? null : el('label', {}, all, t('checkAll')), bin ? el('button', { class: 'primary', 'data-key': 'bin-go', onclick: openTrash }, icon('scan'), t('binLook')) : go))));
   };
-  if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places, live));
+  if (state.view === 'look') return showCheck(first, held, top, ...studyPage(r, more_, past_, places, live, taken));
   const more = el('section', { class: 'more' }, el('h3', { textContent: t('alsoLook') }), el('div', {}, ...[['twins', 'dupes', 'alsoDupes'], ['reveal', 'empties', 'alsoEmpties'], ['clock', 'ages', 'alsoAges']].map(([art, tab, text]) => el('button', { 'data-key': 'more-' + tab, onclick: () => leaveCheck(tab) }, icon(art), el('span', {}, el('b', { textContent: t(tab) }), el('small', { textContent: t(text) })), icon('chevron')))));
   showCheck(first, held, top, hero,
     r.groups.length ? el('section', { class: 'cards' }, el('h3', { textContent: t('canImprove') }), ...r.groups.map(card), el('p', { class: 'hint', textContent: t('binNote') })) : null, more);
@@ -614,7 +683,7 @@ function showCheck(first, held, top, ...parts) {
 
 const svgEl = (name, attrs, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
 // How the disk is doing, what to do about it, and what it is made of.
-function studyPage(r, s, past, places, live) {
+function studyPage(r, s, past, places, live, taken) {
   const disk = wholeDisk(), total = r.total || 1, d = S.focusInfo, name = base(d.name) || S.rootPath;
   const h = disk && health({ free: disk.free, total: disk.total, safe: r.safe }), was = past?.at(-2), now = past?.at(-1);
   const gauge = () => { const arc = (cls, n) => svgEl('circle', { class: cls, cx: 60, cy: 60, r: 50, pathLength: 100, 'stroke-dasharray': `${n} 100` }); return svgEl('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, arc('all', 75), arc('now', h.score * 0.75)); };
@@ -633,7 +702,14 @@ function studyPage(r, s, past, places, live) {
   const stats = d.files ? el('div', { class: 'two even' }, bars('kind', 'box', 'studyKinds', s.cats.map((c, i) => ({ name: t(c.name), value: c.value, color: `var(--c${i})`, go: () => { S.only = i; leaveCheck('largest'); } })).filter((c) => c.value).sort((a, b) => b.value - a.value)),
     bars('age', 'clock', 'studyAges', s.buckets.map((b, i) => ({ name: t('age' + i), value: b.value, color: `var(--a${i})`, go: () => leaveCheck('ages') })))) : null;
   const weights = r.most.length ? places('weighsMost', r.small.count > 1 && r.small.total < total * 0.05 ? t('smallSum', num(r.small.count), bytes(r.small.total)) : '', r.most) : null;
-  return [live ? null : hero, live && !list.length ? null : advice, past && disk && past.length > 1 ? timeline(past) : null, stats, weights, past && disk && past.length < 2 ? timeline(past) : null].filter(Boolean);
+  // What the camera took, and how long the card will last.
+  const camera = () => {
+    const stills = taken.list.filter((x) => !x.video), raws = stills.filter((x) => x.raw).length, free = disk?.free ?? 0, all = taken.sums.raw + taken.sums.photo, each = stills.length ? all / stills.length : 0, kinds = [['RAW', 'raw', 0], ['JPG', 'photo', 2], ['Video', 'video', 1]].filter(([, k]) => taken.sums[k]);
+    const facts = [each && ['perShot', bytes(each)], each && free && ['moreShots', num(Math.floor(free / each))], raws && taken.sums.photo && free ? ['moreRaws', num(Math.floor(free / (taken.sums.raw / raws)))] : null, ['lastShot', date(taken.list[0].mtime)]].filter(Boolean);
+    return el('div', { class: 'two even' }, bars('shot', 'camera', 'cameraHolds', kinds.map(([name, k, c]) => ({ name, value: taken.sums[k], color: `var(--c${c})`, go: () => showAs('photos') })).sort((a, b) => b.value - a.value)),
+      el('section', { class: 'heap' }, el('h3', {}, icon('disk'), named(disk ?? { name })), el('dl', { class: 'tells' }, ...facts.map(([k, v]) => el('div', {}, el('dt', { textContent: t(k) }), el('dd', { textContent: v }))))));
+  };
+  return [live ? null : hero, live && !list.length ? null : advice, taken?.total && taken.total <= taken.list.length ? camera() : null, past && disk && past.length > 1 ? timeline(past) : null, stats, weights, past && disk && past.length < 2 ? timeline(past) : null].filter(Boolean);
 }
 // How full the disk was each time.
 function timeline(past) {
@@ -651,7 +727,8 @@ function timeline(past) {
 // ---------- selection and actions ----------
 function selected() { const cur = S.rows[S.cursor]?.id; vlist?.mark((d) => (d?.id === undefined ? {} : { sel: S.sel.has(d.id), cur: d.id === cur })); paint(); picked(); }
 const pathsOf = (list) => ask('path', { ids: list.map((d) => d.id) });
-const IMG = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i, VID = /\.(mp4|m4v|webm|mov)$/i, AUD = /\.(mp3|wav|ogg|flac|m4a|opus)$/i, TXT = /\.(txt|md|json|js|mjs|cjs|ts|css|html?|xml|ya?ml|toml|ini|cfg|conf|csv|log|py|java|c|h|cpp|cs|go|rs|rb|php|sh|ps1|bat|sql|gitignore|nfo|srt)$/i;
+const IMG = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico|arw|sr2|srf|nef|nrw|dng|cr2|orf|pef|raf|rw2|srw)$/i, VID = /\.(mp4|m4v|webm|mov)$/i, AUD = /\.(mp3|wav|ogg|flac|m4a|opus)$/i, TXT = /\.(txt|md|json|js|mjs|cjs|ts|css|html?|xml|ya?ml|toml|ini|cfg|conf|csv|log|py|java|c|h|cpp|cs|go|rs|rb|php|sh|ps1|bat|sql|gitignore|nfo|srt)$/i;
+const RAWS = /\.(arw|sr2|srf|nef|nrw|dng|cr2|orf|pef|raf|rw2|srw)$/i;
 const previewUrl = (p) => 'ceksize://preview/?path=' + encodeURIComponent(p);
 const online = (d) => d.size > 0 && d.alloc === 0; // stored in the cloud: opening it would download it
 async function picked() {
@@ -663,7 +740,7 @@ async function picked() {
   const d = list[0]; let p; try { [p] = await pathsOf(list); } catch { return; }
   if (mine !== S.pk) return;
   tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => reveal(d)));
-  box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p), alt: '', onclick: () => preview(d), onerror: (e) => e.currentTarget.remove() })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
+  box.replaceChildren(...(!d.dir && IMG.test(d.name) && !online(d) && d.size < 60e6 ? [el('img', { src: previewUrl(p) + (RAWS.test(d.name) ? '&small=1' : ''), alt: '', onclick: () => preview(d), onerror: (e) => e.currentTarget.remove() })] : []), el('div', { class: 'what', title: p }, el('b', { textContent: d.name }), el('span', { textContent: `${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}${d.dir ? ', ' + t('filesN', num(d.files)) : ''}, ${date(d.mtime)}` })), ...tools);
 }
 const openItem = async (d) => { const [p] = await pathsOf([d]); const err = await host.call('open', p); if (err) toast(t(err === 'name' ? 'oddName' : 'openFailed', d.name)); };
 const reveal = async (d) => { const [p] = await pathsOf([d]); if (await host.call('reveal', p) === 'name') toast(t('oddName', d.name)); };
@@ -712,7 +789,7 @@ async function removeNow(permanent) {
   const nested = (p) => { for (let i = p.lastIndexOf(sep); i > 0; i = p.lastIndexOf(sep, i - 1)) if (all.has(p.slice(0, i))) return true; return false; };
   const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
-  if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
+  if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault', camera: 'cameraNeeds' }[why[blocked]] ?? 'protected', list[blocked].name));
   const hidden = list.some((d) => d.dir) ? await hiddenWith(paths) : []; if (!hidden || token !== S.token) return;
   const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), sum = await ask('frees', { ids: list.map((d) => d.id) }), size = bytes(sum), shared = !sum && list.some((d) => d.alloc); let spare = false; if (token !== S.token) return;
   if (hidden.length) { spare = await askHidden(list, paths, hidden, permanent, sum, what()); if (spare === null || token !== S.token) return; }
@@ -806,7 +883,7 @@ function windowButtons() {
 }
 host.on('full', (on) => { info.full = on; windowButtons(); });
 const closeDialog = () => $('#dialog').close();
-$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); bin = bin?.busy ? bin : null; if (binTurnOver) { binTurnOver = false; binNow(); } speak(); });   // the event comes late: another dialog may be up already
+$('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } quiet($('#dialog')); $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); bin = bin?.busy ? bin : null; if (binTurnOver) { binTurnOver = false; binNow(); } speak(); });   // the event comes late: another dialog may be up already
 // A notice is over everything, also over a dialog that opens later.
 function raise() { const n = $('#toast'); n.popover = 'manual'; if (n.matches(':popover-open')) n.hidePopover(); n.showPopover(); }
 let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = text; raise(); n.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('on'), 4200); }
@@ -1332,7 +1409,7 @@ function controls() {
   const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
   $('#modes').hidden = !on; for (const [id, , art, name, tip] of MODE_BUTTONS) { $('#' + id).replaceChildren(icon(art), el('span', { textContent: t(name) })); $('#' + id).title = t(tip); } modes();
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
-  if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); }, () => {});
+  if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); modes(); }, () => {});
 }
 // What was selected in another list is out of sight: it must not go with what is deleted next.
 function unselect() { if (S.sel.size) { S.sel.clear(); S.anchor = -1; selected(); } }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu, screen } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeImage, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -20,6 +20,8 @@ import { firstBounds, leastSize } from './place.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
 import { volumes } from '../engine/volumes.js';
+import { eject } from '../engine/drives.js';
+import { picture, RAW } from './pictures.js';
 import * as trash from '../engine/trash.js';
 
 const here = import.meta.dirname;
@@ -117,6 +119,8 @@ async function serve(request) {
   try {
     const type = MIME[path.extname(file).toLowerCase()] ?? 'text/plain; charset=utf-8';
     if (url.host === 'app') return new Response(await fs.promises.readFile(file), { headers: { 'content-type': type } });
+    const small = url.searchParams.has('small');
+    if (small || RAW.test(file)) { const jpeg = await picture(file, small, nativeImage); return jpeg ? new Response(jpeg, { headers: { 'access-control-allow-origin': 'ceksize://app', 'content-type': 'image/jpeg' } }) : new Response('', { status: 404 }); }
     const { size } = await fs.promises.stat(file);
     const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
     let start = 0, end = size - 1;
@@ -166,7 +170,10 @@ on('pick', async (_, w) => (await dialog.showOpenDialog(w.win, { properties: ['o
 on('blocks', () => mounting.blocks());
 on('mount', (device) => mounting.mount(device));
 // Folders of the vault that can be seen are hidden first: afterwards they could not be reached.
-on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) vault.cover(list); }));
+const coverOn = (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) return vault.cover(list); };
+on('unmount', (device) => mounting.unmount(device, coverOn));
+// Only something that is connected now, never a disk of the computer. Null when it can be unplugged.
+on('eject', async (id) => eject(String(id), (await volumes()).filter((v) => v.device).map((v) => v.path), coverOn));
 // Only for the disk on screen. Resolves with every look at it, this one the last.
 on('history', ({ root, ...look }, w) => { if (path.resolve(String(root)) !== w.root) throw new Error('not on screen'); return new History(path.join(app.getPath('userData'), 'history.json')).add(w.root, look); });
 on('new-window', () => { createWindow(); });
