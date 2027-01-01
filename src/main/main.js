@@ -12,6 +12,7 @@ import { History } from './history.js';
 import * as hider from './hide.js';
 import { sealing } from './sealing.js';
 import { restOf } from './rest.js';
+import { openFor, USUAL } from '../shared/vault-time.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import { macMenu } from './menu.js';
@@ -33,7 +34,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'ceksize', privileges: { standar
 // ---------- settings ----------
 const DEFAULTS = {
   lang: 'auto', theme: 'dark', metric: 'alloc', units: 'binary', view: 'tree', defaultView: 'tree', colorBy: 'kind',
-  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, vaultView: 'list', recent: [], macAsk: false,
+  threads: 0, exclude: [], confirmTrash: true, dupMinMb: 1, splash: true, split: 0.46, vaultView: 'list', vaultMinutes: USUAL, recent: [], macAsk: false,
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
@@ -231,9 +232,8 @@ function binIcon() { try { createRequire(import.meta.url)('koffi').load('shell32
 // ---------- vault ----------
 // Open only for the window that gave the password, and only for a few minutes without use.
 let vault;
-const OPEN_FOR = 5 * 60_000;
 const coverAll = () => { try { if (vault?.shown) vault.cover(); } catch (e) { console.error('could not hide the vault again:', e.message); } };
-const needOpen = (w) => { if (!(w.vaultUntil > Date.now())) throw new Error('locked'); w.vaultUntil = Date.now() + OPEN_FOR; };
+const needOpen = (w) => { if (!(w.vaultUntil > Date.now())) throw new Error('locked'); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); };
 async function keep(paths) {
   const added = [], taken = [];
   for (const p of paths) {
@@ -248,10 +248,11 @@ async function keep(paths) {
 }
 on('vault', () => ({ supported: hider.supported, exists: vault.exists, broken: vault.broken, shown: vault.shown, modes: !!hider.bury, deep: vault.deep }));
 // macOS: whether folders are also hidden from Spotlight. Resolves with how many could not be changed, and where each one was and is.
-on('vault-mode', async (deep, w) => { needOpen(w); const was = vault.items.map((i) => [i, vault.at(i)]), failed = await vault.setDeep(deep === true, (m) => { if (!w.win.isDestroyed()) w.win.webContents.send('mode-progress', m); }); if (w.vaultUntil) w.vaultUntil = Date.now() + OPEN_FOR; return { failed, moves: was.map(([i, at]) => [at, vault.at(i)]) }; });   // locked meanwhile, it stays locked
-on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + OPEN_FOR; return code; });
-on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) { w.vaultUntil = Date.now() + OPEN_FOR; await vault.suit(); } return r; });   // a disk that was away may be back
+on('vault-mode', async (deep, w) => { needOpen(w); const was = vault.items.map((i) => [i, vault.at(i)]), failed = await vault.setDeep(deep === true, (m) => { if (!w.win.isDestroyed()) w.win.webContents.send('mode-progress', m); }); if (w.vaultUntil) w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); return { failed, moves: was.map(([i, at]) => [at, vault.at(i)]) }; });   // locked meanwhile, it stays locked
+on('vault-create', async (password, w) => { if (vault.exists) throw new Error('exists'); const code = await vault.setPassword(password); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); return code; });
+on('vault-unlock', async (secret, w) => { const r = await vault.unlock(secret); if (r.ok) { w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); await vault.suit(); } return r; });   // a disk that was away may be back
 on('vault-lock', (_, w) => { w.vaultUntil = 0; w.finding?.stop(); });
+on('vault-awake', (_, w) => needOpen(w));   // someone is using it, though nothing was asked for
 on('vault-restart', () => vault.restart());
 // Folders hidden by an earlier vault. One program for each disk, so a slow one does not hold the rest. Resolves with what was found, also when stopped.
 on('vault-find', async (_, w) => {
@@ -267,7 +268,7 @@ on('vault-find', async (_, w) => {
     const gone = () => { if (kids.get(root) !== kid) return; kids.delete(root); kid.kill(); if (!kids.size) run.stop(); };
     kid.on('message', (m) => {
       if (w.finding !== run) return; if (m.done) return gone();
-      parts.set(root, m); w.vaultUntil = Date.now() + OPEN_FOR;
+      parts.set(root, m); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes);
       if (Date.now() - last > 120 && !w.win.isDestroyed()) { last = Date.now(); w.win.webContents.send('find-progress', { dirs: [...parts.values()].reduce((a, p) => a + p.dirs, 0), found: ours().length }); }
     });
     kid.on('exit', gone); kid.postMessage({ root, skip: skip.filter((p) => p !== root) });
@@ -279,14 +280,14 @@ on('vault-find-stop', (_, w) => { w.finding?.stop(); });
 // Only for what the search found. Back into the vault, still hidden, or shown for good.
 on('vault-recover', async ({ paths, show }, w) => {
   needOpen(w); const done = [];
-  for (const p of paths) if (w.lost?.has(p)) try { await (show ? vault.reveal(p) : vault.add(p, true)); done.push(p); w.lost.delete(p); w.vaultUntil = Date.now() + OPEN_FOR; } catch (e) { console.error('could not recover a folder:', e.message); }
+  for (const p of paths) if (w.lost?.has(p)) try { await (show ? vault.reveal(p) : vault.add(p, true)); done.push(p); w.lost.delete(p); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); } catch (e) { console.error('could not recover a folder:', e.message); }
   if (!show && done.length) saveSettings({ recent: settings.recent.filter((r) => !done.some((p) => within(p, path.resolve(r)))) });
   return { done, recent: settings.recent };
 });
 on('vault-password', (password, w) => { needOpen(w); return vault.setPassword(password); });
 on('vault-list', (_, w) => { needOpen(w); if (process.platform !== 'linux') return vault.list(); const mounts = readMounts(); return vault.list().map((d) => ({ ...d, disk: diskName(d.path, mounts) })); });
 on('vault-add', (paths) => keep(paths.map(guard)));
-on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + OPEN_FOR; return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
+on('vault-pick', async (_, w) => { needOpen(w); const { filePaths } = await dialog.showOpenDialog(w.win, { properties: ['openDirectory', 'multiSelections'] }); w.vaultUntil = Date.now() + openFor(settings.vaultMinutes); return { asked: filePaths.length, ...await keep(filePaths.map((p) => path.resolve(p))) }; });
 on('vault-show', (paths, w) => { needOpen(w); return vault.uncover(paths); });
 on('vault-hide', (paths) => vault.cover(paths ?? null));   // hiding never asks for the password
 on('vault-remove', async (p, w) => { needOpen(w); return vault.remove(p); });

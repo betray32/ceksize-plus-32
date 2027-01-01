@@ -18,10 +18,10 @@ test('a disk with room and nothing to clean is at its best, and each problem low
   assert.equal(disk({ free: 20 * GB }).level, 'bad');
   const empty = health({ total: GB, free: GB, safe: 0, review: 0 }); assert.equal(empty.score, 100);
 });
-test('advice starts with what gives back the most', () => {
+test('advice has what gives back the most, the safe ones first as in Optimize', () => {
   const cats = Array.from({ length: 8 }, () => ({ value: 0 }));
   const groups = [['dev', 2, true], ['bin', 5, true], ['old', 9, false], ['caches', 1, true], ['installers', 3, false]].map(([key, g, safe]) => ({ key, total: g * GB, safe }));
-  assert.deepEqual(advise({ groups, stale: 0, cats, total: 100 * GB }).map((a) => a.key), ['old', 'bin', 'installers', 'dev']);
+  assert.deepEqual(advise({ groups, stale: 0, cats, total: 100 * GB }).map((a) => a.key), ['bin', 'dev', 'old', 'installers']);
   assert.deepEqual(advise({ groups: [], stale: 0, cats, total: 0 }), []);
   cats[1] = { value: 60 * GB };
   assert.deepEqual(advise({ groups: [], stale: 30 * GB, cats, total: 100 * GB }).map((a) => [a.key, a.bytes / GB, a.cat]), [['ages', 30, undefined], ['kind', 60, 1]]);

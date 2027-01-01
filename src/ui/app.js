@@ -1,4 +1,5 @@
 import { CATEGORIES } from '/shared/categories.js';
+import { MINUTES, openFor } from '/shared/vault-time.js';
 import { badName } from '/shared/names.js';
 import { health, advise, changes } from '/shared/advice.js';
 import { t, num, bytes, percent, date, setup, languageOf, spanish } from './i18n.js';
@@ -229,8 +230,18 @@ function focusOn(id, travelling) {
 function rootLabel(p) { const full = p.replace(/\\$/, ''), name = base(full), before = full.slice(0, full.length - name.length); return [before && el('span', { class: 'pre', textContent: before }), el('span', { class: 'own', textContent: name || full })]; }
 function crumbs(trail) {
   const parts = trail.flatMap((p, i) => [i ? el('i', { textContent: '/' }) : null, el('button', { title: p.name, onclick: () => focusOn(p.id), oncontextmenu: (e) => { e.preventDefault(); placeMenu(e, p); } }, ...(i ? [p.name] : rootLabel(p.name)))]).filter(Boolean);
-  $('#trail').replaceChildren(...parts); S.parent = trail.at(-2)?.id ?? -1; $('#up').disabled = S.parent < 0;
+  $('#trail').replaceChildren(...parts); S.trail = trail; fold(); S.parent = trail.at(-2)?.id ?? -1; $('#up').disabled = S.parent < 0;
 }
+// With no room for every name, the folders in the middle go behind one button, the farthest first, so that the rest can be read.
+// The start of the path goes there last, for the folder in view to keep its name.
+function fold() {
+  const box = $('#trail'), trail = S.trail ?? []; box.querySelector('.folded')?.remove(); for (const e of box.children) e.hidden = false; if (trail.length < 2) return;
+  const names = [...box.querySelectorAll('button')], gaps = [...box.querySelectorAll('i')], cut = (b) => b.scrollWidth > b.clientWidth + 1; let n = 0;
+  const more = el('button', { class: 'folded', textContent: '…', title: t('foldedPath'), 'aria-label': t('foldedPath'), 'aria-haspopup': 'menu', onclick: () => { const r = more.getBoundingClientRect(); openMenu({ clientX: r.left, clientY: r.bottom + 6 }, trail.slice(names[0].hidden ? 0 : 1, n + 1).map((p) => ['reveal', base(p.name.replace(/\\$/, '')) || p.name, () => focusOn(p.id)])); } });
+  while (n < trail.length - 2 && names.slice(n + 1).some(cut)) { n++; names[n].hidden = true; if (n === 1) gaps[0].after(more); else gaps[n - 1].hidden = true; }
+  if (cut(names.at(-1))) { names[0].hidden = true; if (n) gaps[0].hidden = true; else gaps[0].before(more); }
+}
+new ResizeObserver(fold).observe($('#trail'));   // its room also changes without the window
 let counted = 0, countTurn = 0;
 function countTo(v) {
   const out = $('#total strong'), from = counted, mine = ++countTurn, t0 = performance.now(); counted = v;
@@ -777,6 +788,9 @@ let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = te
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
 let vaultOk = false, vaultTimer, vaultFind = '', vaultDisk = null, vaultLater = null;   // vaultDisk: the tab of one disk, or null for all of them
 const MANY = 6;
+// The open vault closes after a while without use. Typing, pressing and scrolling in it are use.
+function shutLater() { clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, openFor(cfg.vaultMinutes)); }
+let awake = 0; for (const type of ['keydown', 'pointerdown', 'wheel']) $('#dialog').addEventListener(type, () => { if (!$('#dialog').matches('.vault:has(.safe, .lostlist)') || Date.now() - awake < 2000) return; awake = Date.now(); shutLater(); host.call('vault-awake').catch(() => {}); }, { passive: true });
 // The padlock in the bar has a dot while something from the vault can be seen.
 // ---------- the trash ----------
 // What is in the trash of every disk. `bin.on` has the paths that are chosen; what is chosen and not on screen counts too.
@@ -871,7 +885,7 @@ function askPassword(title, text, action, method, next) {
   const a = field(t('password')), b = field(t('passwordAgain'));
   vaultForm(title, text, [a, b], action, async (say) => {
     if (a.value.length < 4) return say(t('short')); if (a.value !== b.value) return say(t('differ'));
-    const code = await host.call(method, a.value);
+    const code = await host.call(method, a.value); clearTimeout(vaultTimer);   // the code is shown only once: it stays until it is saved
     dialog('vault', chest(true), el('h2', { textContent: t('codeTitle') }), el('p', { textContent: t('codeText') }), el('div', { class: 'code', textContent: code }),
       el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: async (e) => { const b = e.target; await host.call('copy', code); b.textContent = t('copied'); } }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
   });
@@ -908,7 +922,7 @@ async function findLost() {
   findTold = (m) => { count.textContent = (m.dirs ? t('foldersN', num(m.dirs)) + '. ' : '') + t('foundN', num(m.found)); };
   let list; try { list = await host.call('vault-find'); } catch { return count.isConnected ? openVault() : undefined; } finally { findTold = () => {}; }
   if (!count.isConnected) return;   // closed meanwhile
-  vaultTimer = setTimeout(closeDialog, 5 * 60000);
+  shutLater();
   const back = el('button', { class: 'plain first', textContent: t('backToVault'), onclick: () => vaultList() });
   if (!list.length) { dialog('vault finder', chest(false), el('h2', { textContent: t('findLost') }), el('p', { textContent: t('foundNone') }), el('div', { class: 'end' }, back)); return back.focus(); }
   const boxes = list.map((p) => el('input', { type: 'checkbox', checked: true, value: p })), all = el('input', { type: 'checkbox', checked: true }), note = el('p', { id: 'vaultnote', role: 'status', textContent: t('foundText') });
@@ -1003,7 +1017,7 @@ function around(p) { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(
 async function vaultList(note, reopened) {
   if ($('#dialog .ask')) { vaultLater = [note]; return; }   // a question is up: draw once it is answered
   let items, how; try { [items, how] = await Promise.all([host.call('vault-list'), host.call('vault')]); } catch { return openVault(); }
-  clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, 5 * 60000);
+  shutLater();
   const act = (name, d, text) => async (e) => {
     const b = e.currentTarget, tile = b.closest('.tile'); b.disabled = true; vaultNote(text);
     try {
@@ -1167,6 +1181,7 @@ async function settingsDialog(at) {
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
       ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
       vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['list', t('listView'), icon('list')], ['tiles', t('tilesView'), icon('tiles')]])),
+      vaultOk && field(t('vaultMinutes'), t('vaultMinutesHelp'), pick('vaultMinutes', 'chips', MINUTES.map((n) => [n, t('minutes', num(n))]))),
       vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'outlined', 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }, icon('scan'), t('findGo')), 'quiet')]],
     ['keys', 'keyboard', t('keys'), keyMap()],
   ];
