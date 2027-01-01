@@ -26,7 +26,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Looks inside the trash.** What it holds on every disk, where each thing was, when it was thrown away and what it weighs. Restore or erase only what you choose. On macOS it needs Full Disk Access, and things are put back from Finder.
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, `IMG*.jpg`, `"exact words"`, plain words with or without accents, or any mix of them. Enter goes to the first result.
-- **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you enter your password.
+- **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you open it, with a password if you want one.
 - **Previews** images, video, audio and text with the space bar.
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
@@ -105,7 +105,9 @@ The folder with a plus, above the list, makes a folder where you are. Right-clic
 
 ## The secret vault
 
-Right-click a folder and choose *Put in the secret vault*. The padlock at the top opens the vault, where you can open, scan or take out each folder. See them as a list with the files, size, last change and state of each one, sorted as you like, or as tiles. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
+Right-click a folder and choose *Put in the secret vault*. The chest at the top opens the vault, where you can open, scan or take out each folder. See them as a list with the files, size, last change and state of each one, sorted as you like, or as tiles. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
+
+The first time, it asks whether you want a password. Without one, anyone who opens CekSize+ can go in. You can add, change or remove it at any time, and the folders stay hidden all the same.
 
 **It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
 

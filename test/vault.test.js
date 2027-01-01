@@ -161,3 +161,11 @@ test('a folder that is gone takes its search rule with it', async (t) => {
   const dir = temp(t), tidied = [], v = new Vault({ file: path.join(dir, 'v.json'), hider: { hide: async () => ({ rule: 'rule' }), tidy: async (p, s) => { tidied.push([path.basename(p), s.rule]); } } });
   await v.setPassword('test-only-1'); const p = path.join(dir, 'x'); fs.mkdirSync(p); await v.add(p); fs.rmdirSync(p); assert.equal(await v.remove(p), false); assert.deepEqual(tidied, [['x', 'rule']]);
 });
+test('a vault without a password, which can be added and taken off', async (t) => {
+  const dir = temp(t), file = path.join(dir, 'vault.json'), P = path.join(dir, 'x'); fs.mkdirSync(P); let v = new Vault({ file, hider: fake() });
+  assert.deepEqual([v.exists, v.open], [false, false]); v.setOpen(); await v.add(P);
+  v = new Vault({ file, hider: fake() }); assert.deepEqual([v.exists, v.open, v.items.length], [true, true, 1]); assert.equal((await v.unlock('')).ok, true);
+  const code = await v.setPassword('test-only-2'); assert.equal(v.open, false); assert.equal((await v.unlock('')).ok, false);
+  assert.equal((await v.dropPassword('wrong')).ok, false); assert.equal(v.open, false);
+  assert.equal((await v.dropPassword(code)).ok, true); v = new Vault({ file, hider: fake() }); assert.deepEqual([v.open, v.items.length], [true, 1]);
+});

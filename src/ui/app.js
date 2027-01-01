@@ -19,7 +19,7 @@ function el(tag, props = {}, ...kids) {
 const PATHS = {
   less: 'M12 5v14M6 13l6 6 6-6', spark: 'M12 3l1.9 5.6L19.5 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v5M16.500 18.500h5', pulse: 'M3 12h4l3-8 4 16 3-8h4', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14', box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', phone: 'M8 3h8v18H8zM11 18h2', twins: 'M8 8h12v12H8zM4 16V4h12',
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
-  tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
+  tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M4 11V8.5A3.5 3.5 0 0 1 7.5 5h9A3.5 3.5 0 0 1 20 8.5V11M3.5 11h17v8.5h-17zM10.5 11v3.500h3V11', padlock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   erase: 'M6 6l12 12M18 6L6 18', restore: 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4.500', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
@@ -677,7 +677,7 @@ async function askHidden(list, paths, hidden, permanent, sum, what) {
     for (const b of [every, rest]) if (b) b.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };
     dialog('bye holds' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(only ? 'hidesIs' : 'hidesInside', num(hidden.length)) }), el('p', { textContent: t('hidesText', num(hidden.length)) }),
       el('ul', { class: 'hides' }, ...hidden.slice(0, 50).map((h) => el('li', { title: h }, icon('hidden'), el('span', { textContent: short(h) }))), hidden.length > 50 && el('li', { textContent: t('truncated', num(hidden.length - 50)) })),
-      el('p', { textContent: only ? t(permanent ? 'eraseText' : 'trashText') : t(permanent ? 'hidesEnd' : 'hidesEndTrash', what, bytes(Math.max(0, sum - held))) }), el('div', { class: 'end' }, no, every, rest));
+      el('p', { textContent: only ? t(permanent ? 'eraseText' : 'trashText') : t((permanent ? 'hidesEnd' : 'hidesEndTrash') + (hidden.length === 1 ? 'One' : ''), what, bytes(Math.max(0, sum - held))) }), el('div', { class: 'end' }, no, every, rest));
     no.focus(); $('#dialog').addEventListener('close', () => done(null), { once: true });
   });
 }
@@ -786,12 +786,13 @@ let toastTimer; function toast(text) { const n = $('#toast'); n.textContent = te
 
 // ---------- vault ----------
 // Putting a folder in takes one click. Seeing or taking out what is inside takes the password, and closing the dialog locks it.
-let vaultOk = false, vaultTimer, vaultFind = '', vaultDisk = null, vaultLater = null;   // vaultDisk: the tab of one disk, or null for all of them
+let vaultOk = false, vaultOpen = false, vaultTimer, vaultFind = '', vaultDisk = null, vaultLater = null;   // vaultDisk: the tab of one disk, or null for all of them
 const MANY = 6;
 // The open vault closes after a while without use. Typing, pressing and scrolling in it are use.
-function shutLater() { clearTimeout(vaultTimer); vaultTimer = setTimeout(closeDialog, openFor(cfg.vaultMinutes)); }
+// One without a password has nothing to close.
+function shutLater() { clearTimeout(vaultTimer); if (!vaultOpen) vaultTimer = setTimeout(closeDialog, openFor(cfg.vaultMinutes)); }
 let awake = 0; for (const type of ['keydown', 'pointerdown', 'wheel']) $('#dialog').addEventListener(type, () => { if (!$('#dialog').matches('.vault:has(.safe, .lostlist)') || Date.now() - awake < 2000) return; awake = Date.now(); shutLater(); host.call('vault-awake').catch(() => {}); }, { passive: true });
-// The padlock in the bar has a dot while something from the vault can be seen.
+// The chest in the bar has a dot while something from the vault can be seen.
 // ---------- the trash ----------
 // What is in the trash of every disk. `bin.on` has the paths that are chosen; what is chosen and not on screen counts too.
 let bin = null, binTurnOver = false, binTold = () => {}; host.on('trash-progress', (m) => binTold(m));
@@ -875,31 +876,48 @@ function diskOf(p) { if (info.platform === 'win32') return p.startsWith('\\\\') 
 const field = (label) => el('input', { type: 'password', class: 'field', placeholder: label, 'aria-label': label, autocomplete: 'off' });
 const honest = () => el('p', { class: 'honest' }, icon('hidden'), el('span', { textContent: t('vaultHonest') }));
 function vaultForm(title, text, inputs, action, submit, ...more) {
-  const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: 'primary', textContent: action });
+  const off = action === t('protectOff');   // the one that takes protection away does not look like the way to go
+  const art = chest(false), bad = el('p', { class: 'bad', role: 'alert' }), go = el('button', { class: off ? 'danger quiet' : 'primary', textContent: action });
   const say = (m) => { bad.textContent = m; art.classList.remove('no'); art.getBoundingClientRect(); art.classList.add('no'); };
   const form = el('form', { onsubmit: async (e) => { e.preventDefault(); if (go.disabled) return; go.disabled = true; try { await submit(say); } catch (x) { say(x.message); } finally { go.disabled = false; } } }, ...inputs, bad, el('div', { class: 'end' }, ...more, el('button', { type: 'button', class: 'plain', textContent: t('cancel'), onclick: closeDialog }), go));
   dialog('vault', art, el('h2', { textContent: title }), text && el('p', { textContent: text }), action === t('create') && honest(), form); inputs[0].focus();
 }
 // Asks for a new password twice, shows the recovery code, then goes on.
-function askPassword(title, text, action, method, next) {
+function askPassword(title, text, action, method, next, ...more) {
   const a = field(t('password')), b = field(t('passwordAgain'));
   vaultForm(title, text, [a, b], action, async (say) => {
     if (a.value.length < 4) return say(t('short')); if (a.value !== b.value) return say(t('differ'));
     const code = await host.call(method, a.value); clearTimeout(vaultTimer);   // the code is shown only once: it stays until it is saved
     dialog('vault', chest(true), el('h2', { textContent: t('codeTitle') }), el('p', { textContent: t('codeText') }), el('div', { class: 'code', textContent: code }),
       el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('copyCode'), onclick: async (e) => { const b = e.target; await host.call('copy', code); b.textContent = t('copied'); } }), el('button', { class: 'primary', textContent: t('codeSaved'), onclick: next })));
+  }, ...more);
+}
+// The first time: with a password or without one. Without it there is a small reminder in the vault and in the settings.
+function askProtect(intro, next) {
+  const yes = el('button', { class: 'primary', textContent: t('protectYes'), onclick: () => askPassword(t('vaultNew'), t('protectAsks'), t('create'), 'vault-create', next) });
+  const no = el('button', { class: 'plain', textContent: t('protectNo'), onclick: async () => { yes.disabled = no.disabled = true; try { await host.call('vault-create', null); } catch (e) { closeDialog(); return toast(reason(e)); } vaultOpen = true; next(); } });
+  dialog('vault', chest(false), el('h2', { textContent: t('vaultNew') }), el('p', { textContent: intro }), el('div', { class: 'protect' }, el('b', { textContent: t('protectAsk') }), el('p', { textContent: t('protectText') })), el('p', { class: 'fine', textContent: t('vaultHonest') }), el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('cancel'), onclick: closeDialog }), no, yes)); yes.focus();
+}
+const addPassword = () => askPassword(t('protectAdd'), t('protectAsks'), t('savePassword'), 'vault-password', () => vaultList());
+function dropPassword() {
+  const p = field(t('passwordOrCode'));
+  vaultForm(t('protectOff'), t('protectOffText'), [p], t('protectOff'), async (say) => {
+    const r = await host.call('vault-unprotect', p.value); if (!r.ok) { p.select(); return say(r.wait ? t('waitTry', r.wait) : t('wrong')); }
+    vaultOpen = true; vaultList(t('protectGone'));
   });
 }
+const manage = () => changePassword();
 // `then`: what to open once the password is right, in place of the vault.
 async function openVault(pending, then = vaultList) {
-  const v = await host.call('vault'); if (v.broken) return vaultLost();
+  const v = await host.call('vault'); vaultOpen = v.open; if (v.broken) return vaultLost();
   const go = async () => { if (pending) await hideItems(pending); await then(); if (then === vaultList) askBefore(); };
-  if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro'), t('create'), 'vault-create', go);
+  if (v.open) { await host.call('vault-unlock', ''); return then(); }
+  if (!v.exists) return askProtect(t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro'), go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
     const r = await host.call('vault-unlock', p.value);
     if (!r.ok) { p.select(); return say(r.wait ? t('waitTry', r.wait) : t('wrong')); }
-    if (r.recovery) return changePassword(t('recovered'), then);
+    if (r.recovery) return changePassword(t('recovered'), then === manage ? vaultList : then);
     then();
   });
 }
@@ -939,7 +957,7 @@ async function findLost() {
   dialog('vault finder', el('h2', { textContent: t('foundN', num(list.length)) }), note, el('label', { class: 'pickall' }, all, t('pickAll')),
     el('ul', { class: 'lostlist' }, ...boxes.map((b) => el('li', {}, el('label', { title: b.value }, b, el('span', {}, el('b', { textContent: info.platform === 'darwin' ? base(b.value).replace(/(.)\.noindex$/, '$1') : base(b.value) }), el('small', { textContent: b.value })))))), el('div', { class: 'end' }, back, ...acts)); acts[1].focus();
 }
-const changePassword = (why, then = vaultList) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => then());
+const changePassword = (why, then = vaultList) => askPassword(t('newPassword'), why ?? t('newCode'), t('savePassword'), 'vault-password', () => then(), el('button', { type: 'button', class: 'plain first', textContent: t('protectOff'), onclick: dropPassword }));
 // What each folder of the vault holds, for the list. Counted one by one while the vault is open, and forgotten when it closes.
 const held = new Map(); let toCount = [], counting = false, countRun = 0, vaultSort = 'name', vaultDown = false;
 function forgetSizes() { countRun++; held.clear(); toCount = []; if (counting) ask('stopMeasure'); counting = false; }
@@ -1016,7 +1034,8 @@ function follow(moves) {
 function around(p) { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep).slice(0, -1); return parts.length > 3 ? [parts[0], '…', parts.at(-1)].join(sep) : parts.join(sep) || sep; }
 async function vaultList(note, reopened) {
   if ($('#dialog .ask')) { vaultLater = [note]; return; }   // a question is up: draw once it is answered
-  let items, how; try { [items, how] = await Promise.all([host.call('vault-list'), host.call('vault')]); } catch { return openVault(); }
+  let items, how; try { [items, how] = await Promise.all([host.call('vault-list'), host.call('vault')]); } catch (e) { if (/locked/.test(e.message)) return openVault(); closeDialog(); return toast(reason(e)); }
+  vaultOpen = how.open;
   shutLater();
   const act = (name, d, text) => async (e) => {
     const b = e.currentTarget, tile = b.closest('.tile'); b.disabled = true; vaultNote(text);
@@ -1078,7 +1097,7 @@ async function vaultList(note, reopened) {
         : el('p', { class: 'inside', textContent: t('vaultEmpty') }),
       el('div', { class: 'front' }, el('span', {}, t('foldersN', num(now.length)), el('span', { class: 'sum' })), el('i', {}, icon('unlocked')), here && flip(now, 'flip main'))),
     el('p', { id: 'vaultnote', role: 'status', textContent: note ?? (seen ? t('shownN', num(seen)) + ' ' + t('shownUntil') : how.deep && items.some((d) => d.findable && !d.missing) ? t('modeSome', num(items.filter((d) => d.findable && !d.missing).length)) : t('vaultHonest')) }),
-    el('div', { class: 'end' }, el('button', { class: 'plain first', textContent: t('newPassword'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t('lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
+    el('div', { class: 'end' }, how.open ? el('button', { class: 'plain first remind', title: t('protectWhy'), 'aria-description': t('protectWhy'), onclick: addPassword }, icon('padlock'), t('protectAdd')) : el('button', { class: 'plain first', textContent: t('protectEdit'), onclick: () => changePassword() }), el('button', { class: 'plain', textContent: t(how.open ? 'close' : 'lock'), onclick: closeDialog }), el('button', { class: 'primary', textContent: t('addFolder'), onclick: add })));
   if (find) sift(); if (asList) { countKept(items); fillKept(); if (counting) sortKept(); } $('#dialog .inside').scrollTop = at;
   const goal = typing && find ? find : refocus(); (goal && !goal.disabled ? goal : $('#dialog .end .primary')).focus({ preventScroll: true });
 }
@@ -1159,7 +1178,7 @@ const VIEW_ART = {
 const viewArt = (v) => { const s = icon('scan', 'art'); s.setAttribute('viewBox', '0 0 48 34'); s.firstChild.setAttribute('d', VIEW_ART[v]); return s; };
 let settingsAt = 'look';
 async function settingsDialog(at) {
-  const ig = await host.call('integration'), d = $('#dialog');
+  const [ig, v] = await Promise.all([host.call('integration'), host.call('vault')]), d = $('#dialog');
   if (at === 'again' ? !d.matches('.settings[open]') : d.open) return;   // closed, or something else opened, while waiting
   if (at === true) settingsAt = 'keys'; else if (at !== 'again') settingsAt = 'look';
   // A choice among a few, all in sight. The arrows move through it, as in any group of radio buttons.
@@ -1181,7 +1200,8 @@ async function settingsDialog(at) {
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
       ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
       vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['list', t('listView'), icon('list')], ['tiles', t('tilesView'), icon('tiles')]])),
-      vaultOk && field(t('vaultMinutes'), t('vaultMinutesHelp'), pick('vaultMinutes', 'chips', MINUTES.map((n) => [n, t('minutes', num(n))]))),
+      vaultOk && v.exists && !v.broken && field(t('protectName'), t(v.open ? 'protectWhy' : 'protectHas'), el('button', { class: 'outlined', onclick: () => (v.open ? addPassword() : openVault(null, manage)) }, icon('padlock'), t(v.open ? 'protectPut' : 'protectManage'))),
+      vaultOk && !v.open && field(t('vaultMinutes'), t('vaultMinutesHelp'), pick('vaultMinutes', 'chips', MINUTES.map((n) => [n, t('minutes', num(n))]))),
       vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'outlined', 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }, icon('scan'), t('findGo')), 'quiet')]],
     ['keys', 'keyboard', t('keys'), keyMap()],
   ];
@@ -1249,7 +1269,7 @@ function applyConfig(animate = true) {
   setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
-  for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i)); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
+  for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i), ...(id === 'vault' ? [el('span', { textContent: t('vaultShort') })] : [])); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
   $('#viewtabs').ariaLabel = t('viewsLabel'); $('#grip').ariaLabel = t('grip');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));

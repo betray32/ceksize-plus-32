@@ -1,4 +1,4 @@
-// The vault: a list of folders hidden from the file manager, behind a password.
+// The vault: a list of folders hidden from the file manager, behind a password if the person wants one.
 // It hides, it does not encrypt. Folders stay where they are and nothing inside them is touched, so
 // losing this file, the password or the app never loses data.
 import fs from 'node:fs';
@@ -36,6 +36,7 @@ export class Vault {
     if (raw !== null) try { const d = JSON.parse(raw); this.items = JSON.parse(unseal(d.items)); this.keys = d.keys; this.deep = !!d.deep; this.fails = +d.fails || 0; this.until = +d.until || 0; } catch { this.broken = true; }
   }
   get exists() { return !!this.keys; }
+  get open() { return !!this.keys && !this.keys.password; }   // made without a password
   save() {
     if (this.broken) throw new Error('vault unreadable');   // never write over a list we could not read
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
@@ -50,7 +51,11 @@ export class Vault {
     this.keys = keys; try { this.save(); } catch (e) { this.keys = before; throw e; }
     return code.match(/.{4}/g).join('-');
   }
+  setOpen() { const before = this.keys; this.keys = {}; try { this.save(); } catch (e) { this.keys = before; throw e; } }
+  // Takes the password off, for who knows it or has the code. The folders stay as they are.
+  async dropPassword(secret) { const r = await this.unlock(secret); if (r.ok && !this.open) this.setOpen(); return r; }
   async unlock(secret) {
+    if (this.open) return { ok: true, recovery: false };
     if (!this.keys || typeof secret !== 'string') return { ok: false };
     const left = Math.min(this.until - this.now(), PAUSE);   // never longer, also if the clock was set back
     if (left > 0) return { ok: false, wait: Math.ceil(left / 1000) };
