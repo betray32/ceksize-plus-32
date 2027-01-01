@@ -77,6 +77,9 @@ export function rising() {
   return svg;
 }
 
+// The same folder about to go in. Adding the class "go" drops it into the chest.
+export function tucking() { const svg = rising(); svg.classList.add('tucking'); return svg; }
+
 // What is about to be deleted. Adding the class "go" drops it into the bin or, when it is for good, breaks it into pieces.
 export function farewell(folder, permanent) {
   const svg = make('svg', { viewBox: '0 0 160 132', width: 176, height: 145, class: 'farewell' + (permanent ? ' forever' : ''), 'aria-hidden': 'true' });

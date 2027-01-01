@@ -131,7 +131,9 @@ export class Store {
 
   // The threads find the names in any order. This way two scans say the same.
   settle() {
-    this.seen = null; if (!this.twin) return;
+    this.seen = null;
+    if (this.gone.size) for (let i = 1; i < this.n; i++) if (this.flags[this.parent[i]] & F_GONE) this.flags[i] |= F_GONE;   // taken off while the threads were still inside
+    if (!this.twin) return;
     for (let i = 1, n = this.n; i < n; i++) {
       if (!this.twin[i] || this.flags[i] & F_TWIN) continue;
       const best = this.lead(i); if (best !== i) { this.flags[i] |= F_TWIN; this.flags[best] &= ~F_TWIN; }
@@ -215,15 +217,31 @@ export class Store {
   }
 
   // A new, empty folder. Only for a finished scan: while one runs, its threads hand out the ids.
-  addDir(parent, name) {
+  addDir(parent, name, mtime = Date.now() / 1000) {
     const id = this.n, bytes = new TextEncoder().encode(name);
     this.reserve(id + 1); this.n = id + 1;
     if (this.namesUsed + bytes.length > this.names.length) this.names = grow(this.names, (this.names.length + bytes.length) * 2);
     this.names.set(bytes, this.namesUsed); this.nameAt[id] = this.namesUsed; this.nameLen[id] = bytes.length; this.namesUsed += bytes.length;
-    this.parent[id] = parent; this.first[id] = this.count[id] = 0; this.flags[id] = F_SEEN | F_DIR; this.mtime[id] = Date.now() / 1000;
+    this.parent[id] = parent; this.first[id] = this.count[id] = 0; this.flags[id] = F_SEEN | F_DIR; this.mtime[id] = mtime;
     if (this.extra.has(parent)) this.extra.get(parent).push(id); else this.extra.set(parent, [id]);
     this.aggregate();
     return id;
+  }
+
+  // Puts another finished scan in as a folder of this one. Names of one file that are in both count twice, until the next scan.
+  graft(parent, name, sub, mtime = Date.now() / 1000) {
+    const base = this.addDir(parent, name, mtime), n = sub.n, bytes = this.namesUsed, exts = sub.exts.map((e) => this.internExt(e));
+    this.reserve(base + n); this.n = base + n;
+    if (bytes + sub.namesUsed > this.names.length) this.names = grow(this.names, Math.max(this.names.length * 2, bytes + sub.namesUsed));
+    this.names.set(sub.names.subarray(0, sub.namesUsed), bytes); this.namesUsed += sub.namesUsed; if (sub.twin) this.twin ??= new Int32Array(this.cap);
+    this.first[base] = base + sub.first[0]; this.count[base] = sub.count[0]; this.flags[base] |= sub.flags[0]; this.denied += sub.denied;
+    for (const k of ['size', 'alloc', 'mtime', 'flags', 'cat', 'nameLen']) this[k].set(sub[k].subarray(1, n), base + 1);
+    for (let i = 1, o = base + 1; i < n; i++, o++) {
+      this.parent[o] = base + sub.parent[i]; this.first[o] = base + sub.first[i]; this.count[o] = sub.count[i]; this.nameAt[o] = bytes + sub.nameAt[i]; this.ext[o] = exts[sub.ext[i]];
+      if (sub.twin?.[i]) this.twin[o] = base + sub.twin[i];
+    }
+    this.aggregate();
+    return base;
   }
 
   // Call visit(id) for everything below dir. Returning false skips a subtree.
@@ -260,5 +278,5 @@ export class Store {
     this.flags[i] |= F_TWIN; this.flags[next] &= ~F_TWIN;
     for (let p = this.parent[next]; p >= 0; p = this.parent[p]) { this.size[p] += this.size[next]; this.alloc[p] += this.alloc[next]; }
   }
-  walkGone(i) { const stack = [i]; while (stack.length) { const d = stack.pop(); for (let c = this.first[d], e = c + this.count[d]; c < e; c++) if (this.flags[c] & F_DIR) stack.push(c); else this.pass(c); } }
+  walkGone(i) { const stack = [i]; while (stack.length) { const d = stack.pop(); for (let c = this.first[d], e = c + this.count[d]; c < e; c++) if (this.flags[c] & F_DIR) stack.push(c); else this.pass(c); stack.push(...this.extra.get(d) ?? []); } }
 }

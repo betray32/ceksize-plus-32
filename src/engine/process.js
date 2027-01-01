@@ -13,7 +13,7 @@ import { volumes, watchDisks } from './volumes.js';
 import { bins, list as listTrash } from './trash.js';
 import { fullAccess, guarded } from './mac-guard.js';
 
-let store = null, aside = null, running = null, sizing = null, made = [], dupes = null, port;
+let store = null, aside = null, running = null, sizing = null, made = [], later = [], dupes = null, port;
 const need = () => { if (!store) throw new Error('nothing scanned'); return store; };
 const at = (i) => { const s = need(); if (!s.live(i)) throw new Error('gone'); return s; };
 const send = (event, data) => port?.postMessage({ event, ...data });
@@ -32,6 +32,22 @@ function exact(s, p) { const f = find(s, p); if (!f || f.left.length > 1) return
 // Adds a folder just made on the disk, unless the scan has it. Null if the scan does not know where it goes.
 function addMade(s, path) { const f = find(s, path); return !f || f.left.length > 1 ? null : f.left.length ? s.addDir(f.id, f.left[0]) : f.id; }
 
+// Folders that came into sight, or left it, since the scan. Only the new ones are read.
+// One at a time: one that is hidden again while it is read has to go after it came.
+let turn = Promise.resolve();
+const amend = (s, o) => (turn = turn.then(() => change(s, o), () => change(s, o)));
+async function change(s, { shown = [], hidden = [], threads, exclude = [], omit }) {
+  let changed = false;
+  for (const p of hidden) { const i = exact(s, p); if (i !== null && s.remove(i)) changed = true; }
+  const place = (p) => { const f = find(s, p); return f?.left.length === 1 && !exclude.some((x) => x.trim().normalize().toLowerCase() === f.left[0].normalize().toLowerCase()) ? f : null; };   // not if the scan has it, or has no folder to put it in
+  for (const p of shown) {
+    if (!place(p)) continue;
+    try { const at = fs.statSync(p); if (!at.isDirectory()) continue; const { store: sub } = await scan(p, { threads, exclude, omit }).done, f = place(p); if (f) { s.graft(f.id, f.left[0], sub, at.mtimeMs / 1000); changed = true; } } catch { /* gone again */ }
+  }
+  if (changed) s.aggregate();
+  return changed;
+}
+
 const csv = (v) => (/[",\n\r]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v);
 
 const methods = {
@@ -45,9 +61,9 @@ const methods = {
     if (keep !== 'hold') aside = keep === 'put' ? whole : null;
     if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
     const job = scan(root, { threads, exclude, omit, guard, onProgress: (s, ms) => { if (running === job) { store = s; send('progress', { root: totals(s), ms }); } } });
-    running = job; store = job.store; made = [];
+    running = job; store = job.store; made = []; later = [];
     const r = await job.done;
-    if (running === job) { running = null; store = r.store; for (const p of made) if (fs.existsSync(p)) addMade(store, p); made = []; }
+    if (running === job) { running = null; store = r.store; for (const p of made) if (fs.existsSync(p)) addMade(store, p); made = []; const todo = later; later = []; for (const x of todo) await amend(r.store, x); }
     return { root: totals(r.store), ms: r.ms, cancelled: r.cancelled, native: r.native, closed };
   },
   // What a folder holds, without touching the scan on screen. One at a time; null if it was told to stop.
@@ -73,7 +89,7 @@ const methods = {
   // The scan set aside is current again, with the same ids. Null if there is none.
   back() {
     if (!aside) return null;
-    running?.cancel(); running = null; made = [];
+    running?.cancel(); running = null; made = []; later = [];
     if (dupes) dupes.cancelled = true;
     store = aside; aside = null;
     return totals(store);
@@ -82,6 +98,12 @@ const methods = {
   locate: ({ path }) => find(need(), path)?.id ?? 0,
   // A folder was made on the disk. During a scan it waits until the end: `id` is null then.
   made({ path }) { const s = need(); if (running) { made.push(path); return { id: null }; } return { id: addMade(s, path), root: totals(s) }; },
+  // The same without a scan of everything. `focus` is the folder on screen, or the closest one left. During a scan it waits until the end.
+  async amend({ focus = 0, ...o }) {
+    const s = need(); if (running) { later.push(o); return { later: true }; }
+    const changed = await amend(s, o); while (focus > 0 && !s.live(focus)) focus = s.parent[focus];
+    return { changed, focus, root: totals(s) };
+  },
   rows: ({ id, ...o }) => queries.rows(at(id), id, o),
   describe: ({ id }) => queries.describe(at(id), id),
   trail({ id }) {

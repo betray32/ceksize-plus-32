@@ -10,7 +10,9 @@ export function weigher(store, metric) {
 
 export function sortedChildren(store, dir, weigh, min = 0) {
   const out = [];
-  for (let c = store.first[dir], e = c + store.count[dir]; c < e; c++) if (store.live(c)) { const v = weigh(c); if (v > min) out.push(c); }
+  const put = (c) => { if (store.live(c) && weigh(c) > min) out.push(c); };
+  for (let c = store.first[dir], e = c + store.count[dir]; c < e; c++) put(c);
+  for (const c of store.extra.get(dir) ?? []) put(c);
   return out.sort((a, b) => weigh(b) - weigh(a));
 }
 

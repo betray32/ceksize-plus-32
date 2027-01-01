@@ -209,3 +209,17 @@ test('disks are listed, and one that comes or goes is told', { timeout: 20000 },
   await new Promise((r) => setTimeout(r, 500)); execFileSync('subst.exe', [letter + ':', d]); await wait(1); assert.deepEqual(told[0]?.added.map((v) => v.path), [letter + ':\\']);
   execFileSync('subst.exe', [letter + ':', '/D']); await wait(2); assert.deepEqual(told[1]?.removed.map((v) => v.path), [letter + ':\\']); assert.equal(told[1].list.length, list.length);
 });
+
+test('a folder that comes back joins the scan without reading the rest again', async () => {
+  const { scan } = await import('../src/engine/scanner.js'), { checkup } = await import('../src/engine/checkup.js'), { treemap } = await import('../src/engine/layouts.js'), { search, kinds } = await import('../src/engine/queries.js');
+  const fsx = await import('node:fs'), osx = await import('node:os'), px = await import('node:path'), dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'ck-graft-')), P = (...n) => px.join(dir, ...n);
+  try {
+    for (const [p, n] of [['a/x.txt', 9000], ['b/deep/y.mp4', 50000], ['b/z.zzz', 7000], ['c.bin', 12000]]) { fsx.mkdirSync(px.dirname(P(p)), { recursive: true }); fsx.writeFileSync(P(p), Buffer.alloc(n, 1)); } fsx.linkSync(P('b', 'deep', 'y.mp4'), P('b', 'same.mp4')); fsx.mkdirSync(P('b', 'empty'));
+    const whole = (await scan(dir).done).store, part = (await scan(dir, { omit: [P('b')] }).done).store, sub = (await scan(P('b')).done).store, sum = (s) => [s.size[0], s.alloc[0], s.files[0], s.dirs[0]];
+    assert.notDeepEqual(sum(part), sum(whole)); const id = part.graft(0, 'b', sub); assert.deepEqual(sum(part), sum(whole)); part.aggregate(); assert.deepEqual(sum(part), sum(whole));
+    const all = (s) => { const out = []; s.walk(0, (i) => { out.push([s.path(i), s.isDir(i), s.size[i], s.files[i], s.cat[i]].join('|')); }); return out.sort(); }; assert.deepEqual(all(part), all(whole));
+    assert.deepEqual(kinds(part, 0).cats.map((c) => c.value), kinds(whole, 0).cats.map((c) => c.value)); assert.equal(search(part, 0, { text: 'y.mp4' }).found, 1); assert.equal(checkup(part, 0).groups.length, checkup(whole, 0).groups.length);
+    const boxes = (s) => { const t = treemap(s, 0, { width: 800, height: 500 }); return t.boxes.length; }; assert.equal(boxes(part), boxes(whole));
+    part.remove(id); assert.equal(part.files[0], 2); part.aggregate(); assert.equal(part.files[0], 2);
+  } finally { fsx.rmSync(dir, { recursive: true, force: true }); }
+});
