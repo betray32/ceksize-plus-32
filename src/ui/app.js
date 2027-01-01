@@ -1253,7 +1253,7 @@ function keyMap() {
     return mine.length > 0 || isMod(c);
   };
   const board = el('div', { class: 'keyboard', 'aria-hidden': 'true', onpointerleave: () => tell(null) }, ...KEY_ROWS.map((r) => el('div', {}, ...r.map((c) => {
-    const b = el('span', { class: 'keycap' + (/^.[a-z]/.test(c) ? ' word' : '') + (c === 'Space' ? ' space' : ''), 'data-group': uses.get(c) && groupOf(uses.get(c)[0].id), textContent: c === 'Del' && mac ? '⌦' : keyName(c, mac, es), onpointerenter: () => tell(c), onclick: () => tell(c) }); caps.set(c, b); return b; }))));
+    const b = el('span', { class: 'keycap' + (/^.[a-z]/.test(c) ? ' word' : '') + (c === 'Space' ? ' space' : ''), 'data-group': uses.get(c) && groupOf(uses.get(c)[0].id), textContent: c === 'Del' && mac ? '⌦' : /^F\d/.test(c) ? c : keyName(c, mac, es), onpointerenter: () => tell(c), onclick: () => tell(c) }); caps.set(c, b); return b; }))));
   keyLight = (e) => { const c = keyCap(e), held = [e.ctrlKey || e.metaKey ? 'Ctrl' : 0, e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean); if (!caps.has(c) || c === 'Esc') return false; return tell(c, held); };
   const row = (id) => { const [k, a, b] = KEYS.find(([x]) => x === id); return el('div', {}, el('dt', { textContent: t(k) }), el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))); };
   tell(null); return [board, say, el('div', { class: 'keylists' }, ...groups.map(([name, ids]) => el('section', { 'data-group': name }, el('h4', {}, el('i'), t(name)), el('dl', { class: 'keys' }, ...ids.filter(has).map(row)))))];
