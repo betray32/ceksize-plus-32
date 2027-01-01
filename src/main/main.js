@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, MessageChannelMain, nativeTheme, powerMonitor, protocol, safeStorage, shell, utilityProcess, Menu, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -16,6 +16,7 @@ import { openFor, USUAL } from '../shared/vault-time.js';
 import * as integration from './integration.js';
 import { isKde } from './files-script.js';
 import { macMenu } from './menu.js';
+import { firstBounds } from './place.js';
 import * as mounting from './mounting.js';
 import { readMounts, diskName } from '../engine/mounts.js';
 import { volumes } from '../engine/volumes.js';
@@ -64,7 +65,7 @@ function applyTheme() {
 // ---------- windows ----------
 function createWindow(folder = null) {
   const win = new BrowserWindow({
-    width: 1320, height: 860, minWidth: 820, minHeight: 560, show: false,
+    ...firstBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea), minWidth: 820, minHeight: 560, show: false,
     backgroundColor: chrome().color, icon: path.join(UI, 'assets', 'icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform !== 'darwin' && { titleBarOverlay: chrome() }),

@@ -172,6 +172,7 @@ function drawRecent() {
   $('#recent').replaceChildren(...(rec.length ? [el('h2', { textContent: t('recent') }), ...rec.map((r) => el('button', { textContent: r, title: r, onclick: () => start(r) }))] : []));
 }
 let diskTurn = 0;
+const named = (v) => v.name || (info.platform === 'win32' ? t('localDisk') : '');   // as the Explorer calls a disk without a name
 async function drawDisks(list, again) {
   const mine = ++diskTurn, { off, on } = info.platform === 'linux' ? await host.call('blocks') : { off: [], on: [] }; if (mine !== diskTurn || S.rootPath) return;
   // A disk just plugged in takes a moment to say what it holds.
@@ -185,7 +186,7 @@ async function drawDisks(list, again) {
   };
   const out = (v) => { const d = on.find((x) => x.path === v.path), name = v.name || v.path; return d && el('button', { class: 'icon eject', title: t('unmount'), 'aria-label': t('unmount') + ': ' + name, 'data-path': d.device, onclick: act('unmount', d, name) }, icon('eject')); };
   $('#volumes').replaceChildren(...list.map((v) => el('div', { class: 'disk-row' }, el('button', { class: 'vol', 'data-path': v.path, onclick: () => start(v.path) },
-    el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: v.name })),
+    el('div', {}, el('b', { textContent: v.path.replace(/\\$/, '') }), ' ', el('span', { textContent: named(v) })),
     el('div', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })),
     el('span', { textContent: t('free', bytes(v.free), bytes(v.total)) })), out(v))),
     ...(off.length ? [el('h2', { textContent: t('notMounted') }), ...off.map((d) => { const name = d.name || d.device; return el('div', { class: 'vol off' }, el('div', {}, el('b', { textContent: name }), ' ', d.name && el('span', { textContent: d.device })), el('span', { textContent: bytes(d.size) + ', ' + d.type }), el('button', { class: 'plain', 'data-path': d.device, onclick: act('mount', d, name) }, icon('plug'), t('mount'))); })] : []));
@@ -777,7 +778,7 @@ async function diskMenu() {
   await Promise.race([asked, new Promise((r) => setTimeout(r, vols.length ? 250 : 2000))]);   // a disk that is slow to answer does not hold the menu
   if (mine !== diskAsk || !S.rootPath || $('#dialog').open) return;
   const now = diskNow(), r = $('#disk').getBoundingClientRect();
-  const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : v.name }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
+  const row = (v) => el('span', { class: 'to-disk' }, el('b', { textContent: bare(v.path) }), el('span', { textContent: v.name === bare(v.path) ? '' : named(v) }), el('span', { class: 'meter' }, Object.assign(el('i'), { className: v.free / v.total < 0.1 ? 'full' : '', style: `width:${percentWidth(1 - v.free / v.total)}` })), el('small', { textContent: t('free', bytes(v.free), bytes(v.total)) }));
   openMenu({ clientX: r.left, clientY: r.bottom + 6 }, [...vols.map((v) => ['disk', row(v), () => (v === now && bare(S.rootPath) === bare(v.path) ? focusOn(0) : start(v.path, S.check?.view)), 'disk-item' + (v === now ? ' now' : '')]), vols.length ? null : undefined, ['reveal', t('pick'), $('#pick').onclick]].filter((x) => x !== undefined));
   $('#menu .now')?.focus();
 }
@@ -1002,7 +1003,7 @@ async function countKept(items) {
 // The disk that a group of the vault is on, if it is connected.
 const volumeOf = (name) => vols.find(({ path: p }) => (info.platform === 'win32' ? bare(p).toUpperCase() === name : info.platform === 'darwin' ? p === (name === 'Mac' ? '/' : '/Volumes/' + name) : name === 'Linux' ? p === '/' : p === name || (p !== '/' && base(p) === name)));
 // Its name. One that is not connected, or has not answered yet, has only its letter.
-const diskTitle = (name) => { const v = info.platform === 'win32' && volumeOf(name); return v ? v.name || t('localDisk') : name; };
+const diskTitle = (name) => { const v = info.platform === 'win32' && volumeOf(name); return v ? named(v) : name; };
 // A folder of the vault inside another one of it is counted with that one.
 const outermost = (list) => { const sep = info.platform === 'win32' ? '\\' : '/'; return list.filter((d) => !list.some((o) => o !== d && !o.missing && d.path.startsWith(o.path + sep))); };
 // The cards of the disks: what the vault keeps on each one, next to all that is used on it.
@@ -1285,11 +1286,11 @@ async function settingsDialog(at) {
   const sections = [
     ['look', 'look', t('setLook'), [field(t('theme'), '', pick('theme', 'themes', [['dark', t('dark'), look('dark')], ['light', t('light'), look('light')]]), 'tall'), field(t('defaultView'), '', pick('defaultView', 'arts', VIEWS.map((v) => [v, t(v), viewArt(v)])), 'tall'),
       field(t('language'), '', pick('lang', 'chips', [['auto', t('auto', { es: 'Español', en: 'English' }[languageOf({}, info.locale)])], ['es', 'Español'], ['en', 'English']])), check(t('splash'), '', cfg.splash, (c) => save({ splash: c.checked }))]],
-    ['scan', 'scan', t('setScan'), [field(t('units'), '', pick('units', 'chips', [['binary', t('binary')], ['decimal', t('decimal')]])), field(t('threads'), t('threadsHelp'), pick('threads', 'chips', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, String(n)])])),
-      field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), '', el('span', { class: 'unit' }, dup, 'MB'))]],
+    ['scan', 'scan', t('setScan'), [field(t('units'), t('unitsHelp'), pick('units', 'chips', [['binary', t('binary')], ['decimal', t('decimal')]])), field(t('threads'), t('threadsHelp'), pick('threads', 'chips', [[0, t('automatic')], ...[1, 2, 4, 8, 16, 32].map((n) => [n, String(n)])])),
+      field(t('exclude'), t('excludeHelp'), skip), field(t('dupMin'), t('dupMinHelp'), el('span', { class: 'unit' }, dup, 'MB'))]],
     ['files', 'reveal', t(vaultOk ? 'setFiles' : 'setFilesOnly'), [check(t('confirmTrash'), t('confirmHelp'), cfg.confirmTrash, (c) => save({ confirmTrash: c.checked })),
-      ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), '', ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
-      vaultOk && field(t('vaultView'), '', pick('vaultView', 'chips', [['list', t('listView'), icon('list')], ['tiles', t('tilesView'), icon('tiles')]])),
+      ig.supported && check(t(info.kde ? 'integrationKde' : info.platform === 'linux' ? 'integrationLinux' : 'integration'), t('integrationHelp'), ig.enabled, async (c) => { try { c.checked = (await host.call('integration', c.checked)).enabled; } catch { c.checked = !c.checked; toast(t('integrationFail')); } }),
+      vaultOk && field(t('vaultView'), t('vaultViewHelp'), pick('vaultView', 'chips', [['list', t('listView'), icon('list')], ['tiles', t('tilesView'), icon('tiles')]])),
       vaultOk && v.exists && !v.broken && field(t('protectName'), t(v.open ? 'protectWhy' : 'protectHas'), el('button', { class: 'outlined', onclick: () => (v.open ? addPassword() : openVault(null, manage)) }, icon('padlock'), t(v.open ? 'protectPut' : 'protectManage'))),
       vaultOk && !v.open && field(t('vaultMinutes'), t('vaultMinutesHelp'), pick('vaultMinutes', 'chips', MINUTES.map((n) => [n, t('minutes', num(n))]))),
       vaultOk && field(t('findLost'), t('findLostHelp'), el('button', { class: 'outlined', 'aria-label': t('findLost'), onclick: () => openVault(null, findLost) }, icon('scan'), t('findGo')), 'quiet')]],
