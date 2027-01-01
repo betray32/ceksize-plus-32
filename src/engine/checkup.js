@@ -1,7 +1,7 @@
 // The checkup of a folder: what weighs the most and the least in it, and what could go to win space.
 // It only looks at names, sizes and dates that the scan already has. Every item is in one group at most.
 import os from 'node:os';
-import { F_DIR, F_LINK } from './store.js';
+import { F_DIR, F_LINK, F_TWIN } from './store.js';
 import { describe } from './queries.js';
 
 const MB = 1048576, DAY = 86400;
@@ -38,8 +38,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
   const groups = new Map();
   const put = (key, i) => {
     if (store.alloc[i] < LIMITS.least) return;
-    const g = groups.get(key) ?? { key, safe: SAFE.has(key), total: 0, count: 0, ids: [] }; groups.set(key, g);
-    g.total += store.alloc[i]; g.count++; g.ids.push(i);
+    const g = groups.get(key) ?? { key, safe: SAFE.has(key), ids: [] }; groups.set(key, g); g.ids.push(i);
   };
   let stale = 0;   // what the person has not changed for a year: programs and the system do not count
   const kids = (i) => store.children(i).filter((c) => !(store.flags[c] & F_LINK));
@@ -64,6 +63,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
     for (const c of list) {
       if (!(store.flags[c] & F_DIR)) {
         if (!free || MEMORY.test(path + '/' + store.name(c).toLowerCase())) continue;
+        if (store.flags[c] & F_TWIN) continue;   // it goes by its other name
         const size = store.alloc[c], age = days(c); if (age >= LIMITS.oldDays) stale += size;
         if (inDownloads && INSTALLERS.has(store.exts[store.ext[c]])) put('installers', c);
         else if (inDownloads && size >= LIMITS.download && age >= LIMITS.downloadDays) put('downloads', c);
@@ -80,20 +80,26 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
       stack.push([c, p, still, place?.[0] === 'downloads']);
     }
   }
-  const withPath = (i) => ({ ...describe(store, i), path: store.path(i) }), heavy = (a, b) => store.alloc[b] - store.alloc[a] || a - b;
-  const out = [...groups.values()].map(({ ids, ...g }) => ({ ...g, items: ids.sort(heavy).slice(0, limit).map(withPath) })).sort((a, b) => b.safe - a.safe || b.total - a.total);
+  const withPath = (i) => ({ ...describe(store, i), path: store.path(i) });
+  // What is offered weighs what it gives back.
+  const weigh = ({ ids, ...g }) => {
+    const gives = store.frees(ids), list = ids.filter((i) => gives.get(i) >= LIMITS.least).sort((a, b) => gives.get(b) - gives.get(a) || a - b);
+    return { ...g, total: list.reduce((a, i) => a + gives.get(i), 0), count: list.length, items: list.slice(0, limit).map((i) => ({ ...withPath(i), alloc: gives.get(i) })) };
+  };
+  const out = [...groups.values()].map(weigh).filter((g) => g.count).sort((a, b) => b.safe - a.safe || b.total - a.total);
   const sum = (safe) => out.reduce((a, g) => a + (g.safe === safe ? g.total : 0), 0);
   return { total: store.alloc[dir], stale, safe: sum(true), review: sum(false), groups: out, most: heaviestPlaces(store, dir).map(withPath), small: lightest(store, dir) };
 }
 
+const counted = (store, dir) => store.children(dir).filter((i) => store.alloc[i] > 0 && !(store.flags[i] & F_TWIN));
 // The places that explain the weight. A folder that is only the way to a heavier one gives its place to what it holds,
 // so the list says "Movies" and not "Users".
 function heaviestPlaces(store, dir, n = 6) {
   const total = store.alloc[dir] || 1, by = (a, b) => store.alloc[b] - store.alloc[a] || a - b, open = (i) => { const n = store.name(i).toLowerCase(); return store.isDir(i) && !BUNDLE.test(n) && !Object.hasOwn(LEFTOVERS, n); };
-  let list = store.children(dir).filter((i) => store.alloc[i] > 0).sort(by).slice(0, 40); const kept = new Set();
+  let list = counted(store, dir).sort(by).slice(0, 40); const kept = new Set();
   for (let turn = 0; turn < 60; turn++) {
     const i = list.slice(0, n).find((x) => !kept.has(x) && open(x)); if (i === undefined) break;
-    const inside = store.children(i).filter((c) => store.alloc[c] > 0).sort(by), top = inside[0];
+    const inside = counted(store, i).sort(by), top = inside[0];
     const passes = top !== undefined && store.isDir(top) && (store.alloc[top] >= store.alloc[i] * 0.75 || (store.alloc[i] > total * 0.2 && store.alloc[top] >= store.alloc[i] * 0.1));
     if (!passes) { kept.add(i); continue; }
     list = [...list.filter((x) => x !== i), ...inside.slice(0, 40)].sort(by).slice(0, 80);
@@ -102,6 +108,6 @@ function heaviestPlaces(store, dir, n = 6) {
 }
 // Everything under one hundredth of the whole. Together it may still be a lot.
 function lightest(store, dir) {
-  const small = store.children(dir).filter((i) => !(store.flags[i] & F_LINK) && store.alloc[i] > 0 && store.alloc[i] < store.alloc[dir] / 100);
+  const small = counted(store, dir).filter((i) => !(store.flags[i] & F_LINK) && store.alloc[i] < store.alloc[dir] / 100);
   return { count: small.length, total: small.reduce((a, i) => a + store.alloc[i], 0) };
 }

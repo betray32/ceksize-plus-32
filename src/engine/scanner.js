@@ -39,7 +39,7 @@ export function scan(root, { threads, exclude = [], omit = [], guard = [], onPro
     clearInterval(timer); clearInterval(mounts);
     // Ask, never terminate(): killing a thread while it loads its native library aborts the process.
     for (const w of workers) w.postMessage(null);
-    store.aggregate();
+    store.settle(); store.aggregate();
     settle({ store, cancelled, native, ms: performance.now() - started });
   };
 

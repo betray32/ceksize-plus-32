@@ -272,7 +272,7 @@ function tabs() {
 // Rebuilding the tabs must not take the focus away from someone moving through them with the keyboard.
 function setTabs(id, kids) { const kept = $(id).contains(document.activeElement) && document.activeElement.matches(':focus-visible'); $(id).replaceChildren(...kids); if (kept) $(id).querySelector('[aria-selected=true]')?.focus(); }
 for (const id of ['#tabs', '#viewtabs']) $(id).addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); const b = [...$(id).children], i = b.findIndex((x) => x.ariaSelected === 'true'); b[(i + d + b.length) % b.length].click(); });
-const kindIcon = (d) => Object.assign(icon(d.link ? 'link' : d.dir ? 'reveal' : 'file', 'k'), { style: `color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` });
+const kindIcon = (d) => Object.assign(icon(d.link || d.twin ? 'link' : d.dir ? 'reveal' : 'file', 'k'), { style: `color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` });
 let vlist = null, listTurn = 0;
 
 function frame(kind, columns, extra = []) {
@@ -342,12 +342,12 @@ async function findDupes() {
 }
 function treeRow(d) {
   if (d.note) return el('div', { class: 'row' }, el('div', { class: 'nm', style: `padding-left:${24 + d.level * 16}px` }, el('em', { textContent: d.note })));
-  const share = d.whole ? value(d) / d.whole : 0, pad = d.level * 16, opened = S.open.has(d.id);
+  const share = d.whole && !(d.twin && cfg.metric !== 'count') ? value(d) / d.whole : 0, pad = d.level * 16, opened = S.open.has(d.id);
   return el('div', { class: 'row' + (S.sel.has(d.id) ? ' sel' : '') + (S.rows[S.cursor]?.id === d.id ? ' cur' : ''), role: 'row', 'aria-level': d.level + 1, 'aria-selected': String(S.sel.has(d.id)), 'aria-expanded': d.dir && d.kids ? String(opened) : undefined },
     el('div', { class: 'nm', style: `padding-left:${pad}px;--at:${pad + 24}px` },
       el('i', { class: 'fill', style: `width:calc((100% - ${pad + 30}px) * ${share.toFixed(4)});color:${d.dir ? 'var(--accent)' : `var(--c${d.cat})`}` }),
       d.dir && d.kids ? el('button', { class: 'tw' + (opened ? ' open' : ''), tabIndex: -1, 'data-tw': 1, 'aria-label': d.name }, icon('chevron')) : el('i', { class: 'tw' }), kindIcon(d), el('b', { textContent: d.name })),
-    el('span', { class: 'c-size', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { textContent: percent(share) }), el('span', { class: 'c-files', textContent: d.dir ? num(d.files) : '' }), el('span', { class: 'c-date', textContent: date(d.mtime) }));
+    el('span', { class: 'c-size' + (d.twin ? ' twin' : ''), title: d.twin ? t('twinTip') : '', textContent: bytes(cfg.metric === 'size' ? d.size : d.alloc) }), el('span', { title: d.twin ? t('twinTip') : '', textContent: d.twin && cfg.metric !== 'count' ? t('twin') : percent(share) }), el('span', { class: 'c-files', textContent: d.dir ? num(d.files) : '' }), el('span', { class: 'c-date', textContent: date(d.mtime) }));
 }
 function flatRow(d) {
   if (d.note) return el('div', { class: 'row' }, el('div', { class: 'nm', style: 'padding-left:24px' }, el('em', { textContent: d.note })));
@@ -650,7 +650,7 @@ async function picked() {
   if (!list.length) { const d = S.focusInfo; if (!d) return box.replaceChildren(); box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: base(d.name) }), el('span', { textContent: `${t('size')} ${bytes(d.size)}, ${t('alloc').toLowerCase()} ${bytes(d.alloc)}` }))); return; }
   const btn = (i, label, fn) => el('button', { class: 'icon', title: label, 'aria-label': label, onclick: fn }, icon(i));
   const tools = [btn('trash', t('trash'), () => removeItems(false))];
-  if (list.length > 1) return box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: t('selected', num(list.length), bytes(list.reduce((a, d) => a + d.alloc, 0))) })), ...tools);
+  if (list.length > 1) return box.replaceChildren(el('div', { class: 'what' }, el('b', { textContent: t('selected', num(list.length), bytes(list.reduce((a, d) => a + (d.twin ? 0 : d.alloc), 0))) })), ...tools);
   const d = list[0]; let p; try { [p] = await pathsOf(list); } catch { return; }
   if (mine !== S.pk) return;
   tools.unshift(d.dir ? btn('enter', t('focus'), () => focusOn(d.id)) : btn('eye', t('preview'), () => preview(d)), btn('open', t('open'), () => openItem(d)), btn('reveal', t('reveal'), () => reveal(d)));
@@ -705,7 +705,7 @@ async function removeNow(permanent) {
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
   if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
   const hidden = list.some((d) => d.dir) ? await hiddenWith(paths) : []; if (!hidden || token !== S.token) return;
-  const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), sum = list.reduce((a, d) => a + d.alloc, 0), size = bytes(sum); let spare = false;
+  const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), sum = await ask('frees', { ids: list.map((d) => d.id) }), size = bytes(sum), shared = !sum && list.some((d) => d.alloc); let spare = false; if (token !== S.token) return;
   if (hidden.length) { spare = await askHidden(list, paths, hidden, permanent, sum, what()); if (spare === null || token !== S.token) return; }
   else if (permanent || cfg.confirmTrash) {
     const skip = el('input', { type: 'checkbox' });
@@ -716,7 +716,7 @@ async function removeNow(permanent) {
       } });
       go.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };   // the Enter that opened the popup, still held
       const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
-      dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what()) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
+      dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what()) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: shared ? t('sharedText') + (permanent ? ' ' + t('noUndo') : '') : t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
         permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
       (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });

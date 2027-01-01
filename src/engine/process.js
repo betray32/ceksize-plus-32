@@ -111,7 +111,9 @@ const methods = {
   },
   stopDuplicates() { if (dupes) dupes.cancelled = true; },
   // What these weigh together, and taking them off the list. A path that the scan does not have counts for nothing.
-  weigh({ paths }) { const s = need(); return paths.reduce((a, p) => { const i = exact(s, p); return i === null ? a : a + s.alloc[i]; }, 0); },
+  weigh({ paths }) { const s = need(); return [...s.frees(paths.map((p) => exact(s, p)).filter((i) => i !== null)).values()].reduce((a, v) => a + v, 0); },
+  // What the disk gets back if these go. None of them is inside another.
+  frees({ ids }) { const s = need(); return [...s.frees(ids.filter((i) => s.live(i))).values()].reduce((a, v) => a + v, 0); },
   removePaths({ paths }) { const s = need(); for (const i of paths.map((p) => exact(s, p))) if (i !== null) s.remove(i); s.aggregate(); return { root: totals(s) }; },
   remove({ ids }) { const s = need(), removed = ids.filter((i) => s.remove(i)).length; if (removed) s.aggregate(); return { removed, root: totals(s) }; },
   async exportCsv({ id, file, filesToo }) {

@@ -1,13 +1,13 @@
 // Lists and summaries over a Store.
 import fs from 'node:fs';
 import path from 'node:path';
-import { F_DIR, F_LINK, F_DENIED } from './store.js';
+import { F_DIR, F_LINK, F_DENIED, F_TWIN } from './store.js';
 import { weigher } from './layouts.js';
 import { CATEGORIES } from '../shared/categories.js';
 
 export function describe(store, i) {
   return {
-    id: i, name: store.name(i), dir: store.isDir(i), link: !!(store.flags[i] & F_LINK), denied: !!(store.flags[i] & F_DENIED),
+    id: i, name: store.name(i), dir: store.isDir(i), link: !!(store.flags[i] & F_LINK), twin: !!(store.flags[i] & F_TWIN), denied: !!(store.flags[i] & F_DENIED),
     size: store.size[i], alloc: store.alloc[i], files: store.files[i], dirs: store.dirs[i], mtime: store.newest[i],
     cat: store.cat[i], kids: store.kids(i),
   };
@@ -43,7 +43,7 @@ const withPath = (store, i) => ({ ...describe(store, i), path: store.path(i) });
 
 export function largest(store, dir, { metric = 'alloc', limit = 500, cat = -1 } = {}) {
   const top = heaviest(limit, weigher(store, metric === 'count' ? 'alloc' : metric));
-  store.walk(dir, (i) => { if (!(store.flags[i] & (F_DIR | F_LINK)) && (cat < 0 || store.cat[i] === cat)) top.add(i); });
+  store.walk(dir, (i) => { if (!(store.flags[i] & (F_DIR | F_LINK | F_TWIN)) && (cat < 0 || store.cat[i] === cat)) top.add(i); });
   return top.take().map((i) => withPath(store, i));
 }
 
@@ -73,7 +73,7 @@ export function ages(store, dir, { metric = 'alloc', now = Date.now() / 1000 } =
     const age = now - store.newest[i]; let at = 0; while (age >= AGE_LIMITS[at]) at++;
     const b = out[at];
     b.value += w(i); b.files++;
-    if (age >= AGE_LIMITS[2]) old.add(i);
+    if (age >= AGE_LIMITS[2] && !(store.flags[i] & F_TWIN)) old.add(i);
   });
   return { buckets: out, old: old.take().map((i) => withPath(store, i)) };
 }
@@ -130,7 +130,7 @@ function hasWords(bytes, from, to, words) {
 
 export function search(store, dir, { text, metric = 'alloc', limit = 1000, step = 1024 }) {
   const q = parseQuery(text, step);
-  const w = weigher(store, metric === 'count' ? 'alloc' : metric);
+  const of = metric === 'size' ? store.size : store.alloc, w = (i) => of[i];   // also the other names of a file
   const top = heaviest(limit, w);
   const extOk = q.ext && store.exts.map((e) => q.ext.has(e));
   const typed = q.ext || q.ends.length, kinds = typed || q.globs.length;   // any of these will do; the words must all be there

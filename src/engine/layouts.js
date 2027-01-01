@@ -1,11 +1,11 @@
 // Geometry for the diagrams. Pure functions over a Store.
 import { packSiblings, packEnclose } from 'd3-hierarchy';
-import { F_DIR } from './store.js';
+import { F_DIR, F_TWIN } from './store.js';
 
 const weightOf = (store, metric) => (metric === 'size' ? store.size : metric === 'count' ? null : store.alloc);
 export function weigher(store, metric) {
   const w = weightOf(store, metric);
-  return w ? (i) => w[i] : (i) => (store.flags[i] & F_DIR ? store.files[i] : 1);
+  return w ? (i) => (store.flags[i] & F_TWIN ? 0 : w[i]) : (i) => (store.flags[i] & F_DIR ? store.files[i] : 1);
 }
 
 export function sortedChildren(store, dir, weigh, min = 0) {

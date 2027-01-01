@@ -136,7 +136,7 @@ On Ubuntu the vault lists the folder's name in that `.hidden` file, so nothing i
 
 ## Good to know
 
-- Files with several hard links are counted once per name, so `C:\Windows` looks larger than it is.
+- A file with several names (hard links) is counted once, under the name closest to the top. The others are shown as links and add nothing. If you scan only one of the folders that hold them, the names outside it are not known.
 - Links and junctions are listed but not followed.
 
 ## License

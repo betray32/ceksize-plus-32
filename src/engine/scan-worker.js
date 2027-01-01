@@ -20,6 +20,7 @@ let cap = 1 << 14, n = 0;
 let size = new Float64Array(cap), alloc = new Float64Array(cap), mtime = new Uint32Array(cap);
 let kind = new Uint8Array(cap), ext = new Uint16Array(cap), nameEnd = new Uint32Array(cap);
 let names = new Uint8Array(1 << 19), nameLen = 0;
+let idLo = new Uint32Array(cap), idHi = new Uint32Array(cap), ids = false;   // of the files that may have more names
 let dirs = [];      // [id, firstChild, count, status, ...]
 let subdirs = [];   // [index, path, ...] found in the directory being read
 
@@ -42,18 +43,18 @@ function extensionId(name) {
 }
 
 let base = '';
-function sink(name, k, s, a, t) {
+function sink(name, k, s, a, t, _hidden, lo = 0, hi = 0) {
   if (exclude.size && exclude.has(name.normalize().toLowerCase())) return;
   if (k === DIR && omit.size && omit.has(fold(base + name, process.platform))) return;
   if (n === cap) {
     cap *= 2;
     size = grow(size, cap); alloc = grow(alloc, cap); mtime = grow(mtime, cap);
-    kind = grow(kind, cap); ext = grow(ext, cap); nameEnd = grow(nameEnd, cap);
+    kind = grow(kind, cap); ext = grow(ext, cap); nameEnd = grow(nameEnd, cap); idLo = grow(idLo, cap); idHi = grow(idHi, cap);
   }
   if (nameLen + name.length * 3 > names.length) names = grow(names, names.length * 2);
   nameLen += encoder.encodeInto(name, names.subarray(nameLen)).written;
   nameEnd[n] = nameLen;
-  size[n] = s; alloc[n] = a; mtime[n] = t; kind[n] = k;
+  size[n] = s; alloc[n] = a; mtime[n] = t; kind[n] = k; idLo[n] = lo; idHi[n] = hi; if (lo || hi) ids = true;
   ext[n] = k === DIR || k === LINK ? 0 : extensionId(name);
   if (k === DIR) {
     const p = base + name;
@@ -66,7 +67,7 @@ parentPort.on('message', (stack) => {
   if (!stack) { parentPort.close(); return; }
   if (stack.skip) { for (const p of stack.skip) skip.add(p); return; }
   // stack: [id, path, id, path, ...]
-  n = 0; nameLen = 0; dirs = []; newExts = [];
+  n = 0; nameLen = 0; ids = false; dirs = []; newExts = [];
   const until = performance.now() + SLICE_MS;
   while (stack.length) {
     const dir = stack.pop(), id = stack.pop();
@@ -85,8 +86,9 @@ parentPort.on('message', (stack) => {
     n, dirs: Int32Array.from(dirs), left: stack, exts: newExts,
     size: size.slice(0, n), alloc: alloc.slice(0, n), mtime: mtime.slice(0, n), kind: kind.slice(0, n),
     ext: ext.slice(0, n), nameEnd: nameEnd.slice(0, n), names: names.slice(0, nameLen),
+    ...(ids && { idLo: idLo.slice(0, n), idHi: idHi.slice(0, n) }),
   };
   parentPort.postMessage(out, [out.dirs.buffer, out.size.buffer, out.alloc.buffer, out.mtime.buffer,
-    out.kind.buffer, out.ext.buffer, out.nameEnd.buffer, out.names.buffer]);
+    out.kind.buffer, out.ext.buffer, out.nameEnd.buffer, out.names.buffer, ...(ids ? [out.idLo.buffer, out.idHi.buffer] : [])]);
 });
 parentPort.postMessage({ ready: true, native });
