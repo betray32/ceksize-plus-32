@@ -83,6 +83,7 @@ function createWindow(folder = null) {
     wc.postMessage('engine-port', null, [port2]);
     engine.on('exit', (code) => { if (state.engine === engine && !win.isDestroyed()) wc.send('engine-exit', code); });
   });
+  for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => { if (!win.isFullScreen()) win.setAlwaysOnTop(!!state.pinned); wc.send('full', win.isFullScreen()); });
   win.once('ready-to-show', () => win.show());
   for (const e of ['query-session-end', 'session-end']) win.on(e, coverAll);   // Windows is closing: the app gets no other notice
   win.on('closed', () => { state.engine?.kill(); state.finding?.stop(); windows.delete(key); });
@@ -137,7 +138,7 @@ function on(name, fn) {
 const guard = (p) => { if (typeof p !== 'string' || !scanned(p)) throw new Error('outside the scanned folder'); return path.resolve(p); };
 
 let splashed = false;
-on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, folder: w.folder, platform: process.platform, kde: process.platform === 'linux' && isKde(), version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
+on('init', (_, w) => { const splash = settings.splash && !splashed; splashed = true; return { splash, settings, full: w.win.isFullScreen(), pinned: !!w.pinned, canPin: !(process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland'), folder: w.folder, platform: process.platform, kde: process.platform === 'linux' && isKde(), version: app.getVersion(), locale: app.getLocale(), home: app.getPath('home') }; });
 // What the other windows must know of the vault. With a new password they have to ask for it.
 function tellVault(w, locked = false) {
   for (const o of windows.values()) if (o !== w && !o.win.isDestroyed()) { if (locked) { o.vaultUntil = 0; o.finding?.stop(); } o.win.webContents.send('vault-changed', { minutes: settings.vaultMinutes, open: vault.open, locked }); }
@@ -167,6 +168,9 @@ on('unmount', (device) => mounting.unmount(device, (at) => { const list = vault.
 // Only for the disk on screen. Resolves with every look at it, this one the last.
 on('history', ({ root, ...look }, w) => { if (path.resolve(String(root)) !== w.root) throw new Error('not on screen'); return new History(path.join(app.getPath('userData'), 'history.json')).add(w.root, look); });
 on('new-window', () => { createWindow(); });
+on('full', (_, { win }) => win.setFullScreen(!win.isFullScreen()));
+// Only this window, and only while it is open. Windows takes no notice of it in full screen, so it is asked again afterwards.
+on('pin', (top, w) => { w.pinned = top === true; w.win.setAlwaysOnTop(w.pinned); return w.pinned; });
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open-bin', () => { if (process.platform !== 'win32') return shell.openPath(path.join(app.getPath('home'), process.platform === 'darwin' ? '.Trash' : '.local/share/Trash/files')); spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));

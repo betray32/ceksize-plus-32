@@ -84,7 +84,9 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Ctrl+B, Ctrl+Shift+B | Secret vault, hide everything in it |
 | Ctrl+, | Settings |
 | F5, Esc | Scan again, stop |
-| F1 | All the shortcuts |
+| F11 | Full screen |
+| Ctrl+Shift+T | Keep the window on top |
+| F1 | All the shortcuts, on a keyboard |
 
 On a Mac use Cmd instead of Ctrl.
 

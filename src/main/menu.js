@@ -4,13 +4,13 @@ const ES = {
   about: 'Acerca de CekSize+', services: 'Servicios', hide: 'Ocultar CekSize+', hideOthers: 'Ocultar otros', unhide: 'Mostrar todo', quit: 'Salir de CekSize+',
   fileMenu: 'Archivo', close: 'Cerrar ventana',
   editMenu: 'Edición', undo: 'Deshacer', redo: 'Rehacer', cut: 'Cortar', copy: 'Copiar', paste: 'Pegar', pasteAndMatchStyle: 'Pegar con el mismo estilo', delete: 'Eliminar', selectAll: 'Seleccionar todo',
-  windowMenu: 'Ventana', minimize: 'Minimizar', zoom: 'Zoom', front: 'Traer todo al frente',
+  windowMenu: 'Ventana', togglefullscreen: 'Pantalla completa', minimize: 'Minimizar', zoom: 'Zoom', front: 'Traer todo al frente',
 };
 const MENUS = {
   appMenu: ['about', null, 'services', null, 'hide', 'hideOthers', 'unhide', null, 'quit'],
   fileMenu: ['close'],
   editMenu: ['undo', 'redo', null, 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll'],
-  windowMenu: ['minimize', 'zoom', null, 'front'],
+  windowMenu: ['minimize', 'zoom', 'togglefullscreen', null, 'front'],
 };
 export function macMenu(lang) {
   const item = (role) => (role ? { role, ...(lang === 'es' && ES[role] && { label: ES[role] }) } : { type: 'separator' });

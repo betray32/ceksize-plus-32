@@ -5,7 +5,7 @@ import { health, advise, changes } from '/shared/advice.js';
 import { t, num, bytes, percent, date, setup, languageOf, spanish } from './i18n.js';
 import * as charts from './charts.js';
 import { VList, ROW } from './vlist.js';
-import { KEYS, KEY_GROUPS, keyName } from './keys.js';
+import { KEYS, KEY_GROUPS, KEY_ROWS, keyUses, keyCap, keyName } from './keys.js';
 import { blueprint, loader, seeker, chest, kept, rising, tucking, farewell } from './loader.js';
 
 const $ = (s) => document.querySelector(s);
@@ -21,7 +21,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01', hidden: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM5 20L19 4', unlocked: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2', out: 'M12 15V4M8 8l4-4 4 4M4 13v6h16v-6', scan: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   tiles: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16', back: 'M19 12H5M11 6l-6 6 6 6', star: 'M12 4l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z', up: 'M12 19V5M6 11l6-6 6 6', vault: 'M4 11V8.5A3.5 3.5 0 0 1 7.5 5h9A3.5 3.5 0 0 1 20 8.5V11M3.5 11h17v8.5h-17zM10.5 11v3.500h3V11', padlock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chevron: 'M9 6l6 6-6 6',
   look: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h5.5M12 12h8M12 16h5.5', keyboard: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8', disk: 'M4 6h16v12H4zM4 14h16M16.5 16h.01', down: 'M7 10l5 5 5-5', eject: 'M12 5l7 8H5zM5 18h14', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v5M9.5 13h5', reveal: 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
-  erase: 'M6 6l12 12M18 6L6 18', restore: 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4.500', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
+  erase: 'M6 6l12 12M18 6L6 18', pin: 'M9 3h6l-.8 6.5 3.3 3.5v2h-11v-2l3.3-3.5zM12 15v6', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', leave: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5', restore: 'M4 5v5h5M4.500 10a8 8 0 1 1-.4 4.500', copy: 'M9 9h10v11H9zM5 15V4h10', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', enter: 'M5 12h13M12 6l6 6-6 6', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', window: 'M4 5h16v14H4zM4 9h16', file: 'M6 3h8l4 4v14H6zM14 3v4h4', link: 'M10 14l4-4M8 11l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 13l2-2a3.5 3.5 0 0 0-5-5l-2 2',
 };
 function icon(name, cls = 'i') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -792,11 +792,18 @@ function openMenu(e, items) {
 }
 addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
 // Keys pressed in the menu are not for the list behind it. Only the shortcuts that open something else go through, and close it.
-$('#menu').addEventListener('keydown', (e) => { if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && /^[a-z,]$/i.test(e.key))) { $('#menu').hidden = true; return; } e.stopPropagation(); const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); });
+$('#menu').addEventListener('keydown', (e) => { if (e.key === 'F1' || e.key === 'F11' || ((e.ctrlKey || e.metaKey) && /^[a-z,]$/i.test(e.key))) { $('#menu').hidden = true; return; } e.stopPropagation(); const b = [...$('#menu').querySelectorAll('button')], i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown') b[(i + 1) % b.length].focus(); else if (e.key === 'ArrowUp') b[(i - 1 + b.length) % b.length].focus(); else if (e.key === 'Escape') $('#menu').hidden = true; else return; e.preventDefault(); });
 
 function dialog(cls, ...kids) { const d = $('#dialog'); MENU.hidden = true; if (d.contains(MENU)) document.body.append(MENU);
   const stay = d.open && d.classList.contains('inbox') && / inbox\b/.test(cls);   // the open vault drawn again: closing it and opening it would make the whole window blink
   if (d.open && !stay) d.close(); d.className = cls; d.replaceChildren(...kids.filter(Boolean)); if (!stay) d.showModal(); if ($('#toast').classList.contains('on')) raise(); }
+// This window above the others, and the whole screen for it.
+async function pin() { if (!info.canPin) return; info.pinned = await host.call('pin', !info.pinned); windowButtons(); toast(t(info.pinned ? 'pinOn' : 'pinOff')); }
+function windowButtons() {
+  const p = $('#pin'), f = $('#full'), text = t(info.full ? 'fullOff' : 'keyFull'); p.hidden = !info.canPin; p.replaceChildren(icon('pin')); p.setAttribute('aria-pressed', String(info.pinned)); p.title = p.ariaLabel = t('keyPin');
+  f.replaceChildren(icon(info.full ? 'leave' : 'full')); f.title = f.ariaLabel = text; document.body.classList.toggle('filled', info.full);
+}
+host.on('full', (on) => { info.full = on; windowButtons(); });
 const closeDialog = () => $('#dialog').close();
 $('#dialog').addEventListener('close', () => { if ($('#dialog').open) return; if ($('#dialog').contains(MENU)) { MENU.hidden = true; document.body.append(MENU); } $('#dialog').replaceChildren(); clearTimeout(vaultTimer); vaultFind = ''; vaultDisk = null; vaultLater = null; forgetSizes(); if (vaultOk) host.call('vault-lock'); bin = bin?.busy ? bin : null; if (binTurnOver) { binTurnOver = false; binNow(); } speak(); });   // the event comes late: another dialog may be up already
 // A notice is over everything, also over a dialog that opens later.
@@ -1015,7 +1022,7 @@ function fillDisks() {
     b.title = words.join('\n'); b.ariaLabel = words.join('. ');
   }
   for (const s of document.querySelectorAll('#dialog .disk .label')) { const name = diskTitle(s.dataset.disk); s.textContent = name; s.hidden = name === s.dataset.disk; }
-  $('#dialog .keys').hidden = !on.length;
+  $('#dialog .sharekey').hidden = !on.length;
 }
 // Writes the numbers into the rows on screen. The order changes only when there is nothing left to count, so no row moves away from the pointer meanwhile.
 function fillKept() {
@@ -1149,7 +1156,7 @@ async function vaultList(note, reopened, glide) {
   const slide = glide && again && !calm() && gliding();
   dialog('vault inbox' + (asList ? ' aslist' : ''), el('div', { class: 'titled' }, el('h2', { textContent: t('vault') }), items.length > 0 && el('div', { class: 'views', role: 'group', 'aria-label': t('viewsLabel') }, viewAs('list', 'listView'), viewAs('tiles', 'tilesView'))),
     tabbed && el('div', { class: 'disktabs', role: 'group', 'aria-label': t('disksLabel'), onwheel: (e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY; } }, tab(null, items), ...disks.map(([name, list]) => tab(name, list))),
-    tabbed && el('p', { class: 'keys', 'aria-hidden': 'true' }, ...['keyKept', 'keyRest', 'keyFree'].map((k) => el('span', { class: k }, el('i'), t(k)))),
+    tabbed && el('p', { class: 'sharekey', 'aria-hidden': 'true' }, ...['keyKept', 'keyRest', 'keyFree'].map((k) => el('span', { class: k }, el('i'), t(k)))),
     how.modes && modePicker(how.deep, items),
     el('div', { class: 'safe' + (again && !reopened ? ' still' : '') + (many || asList ? ' many' : '') + (asList ? ' list' : '') }, el('div', { class: 'top' }),
       items.length ? el('div', { class: 'inside' }, find, heads, ...groups.map(([name, list]) => el('section', { class: 'disk' }, groups.length > 1 && el('h3', {}, el('b', { textContent: name }), el('strong', { class: 'label', 'data-disk': name }), el('span', { textContent: t('foldersN', num(list.length)) }), flip(list, 'flip')), el('ul', {}, ...list.map(tile)))), find && el('p', { class: 'none', hidden: true, textContent: t('noneKept') }))
@@ -1232,10 +1239,24 @@ async function hideItems({ list, paths, token }) {
 }
 
 // ---------- settings, export, controls ----------
+// A keyboard with the keys that do something lit. Pointing at one, or pressing it, tells what it does; a key such as Ctrl shows the ones that go with it.
+let keyLight = () => false;
 function keyMap() {
-  const mac = info.platform === 'darwin', es = spanish(), one = (keys) => keys.map((k) => el('kbd', { textContent: keyName(k, mac, es) }));
-  const row = (id) => { const [k, a, b] = KEYS.find(([x]) => x === id); return [el('dt', { textContent: t(k) }), el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))]; };
-  return KEY_GROUPS.filter(([name]) => name !== 'keysVault' || vaultOk).flatMap(([name, ids]) => [el('h4', { textContent: t(name) }), el('dl', { class: 'keys' }, ...ids.flatMap(row))]);
+  const mac = info.platform === 'darwin', es = spanish(), one = (keys) => keys.map((k) => el('kbd', { textContent: k === 'Control' ? '⌃' : keyName(k, mac, es) })), has = (id) => id !== 'keyPin' || info.canPin;
+  const groups = KEY_GROUPS.filter(([name]) => name !== 'keysVault' || vaultOk), groupOf = (id) => groups.find(([, ids]) => ids.includes(id))?.[0], caps = new Map(), uses = new Map();
+  for (const [c, list] of keyUses(mac)) { const mine = list.filter((u) => groupOf(u.id) && has(u.id)); if (mine.length) uses.set(c, mine); }
+  const say = el('p', { class: 'keysay', role: 'status' }), isMod = (c) => c === 'Ctrl' || c === 'Alt' || c === 'Shift', name = (u) => t(u.id) + (u.n ? ': ' + t(u.id === 'keyViews' ? VIEWS[u.n - 1] : TABS[u.n - 1]) : '');
+  const tell = (c, held = []) => {
+    const mods = isMod(c) ? [...new Set([...held, c])] : held, fits = (u) => mods.every((m) => u.mods.includes(m)), mine = isMod(c) ? [] : (uses.get(c) ?? []).filter(fits), on = new Set(c && !isMod(c) ? [c, ...mine.flatMap((u) => u.mods)] : mods);
+    for (const [k, b] of caps) { b.classList.toggle('lit', on.has(k) && (isMod(k) || mine.length > 0)); b.classList.toggle('with', isMod(c) && !!uses.get(k)?.some(fits)); } board.classList.toggle('held', isMod(c));
+    say.replaceChildren(...(mine.length ? mine.map((u) => el('span', {}, ...one(u.keys), name(u))) : [el('span', { class: 'hint', textContent: isMod(c) ? t('keysHeld', mods.map((m) => keyName(m, mac, es)).join(' ')) : t('keysHint') })]));
+    return mine.length > 0 || isMod(c);
+  };
+  const board = el('div', { class: 'keyboard', 'aria-hidden': 'true', onpointerleave: () => tell(null) }, ...KEY_ROWS.map((r) => el('div', {}, ...r.map((c) => {
+    const b = el('span', { class: 'keycap' + (/^.[a-z]/.test(c) ? ' word' : '') + (c === 'Space' ? ' space' : ''), 'data-group': uses.get(c) && groupOf(uses.get(c)[0].id), textContent: c === 'Del' && mac ? '⌦' : keyName(c, mac, es), onpointerenter: () => tell(c), onclick: () => tell(c) }); caps.set(c, b); return b; }))));
+  keyLight = (e) => { const c = keyCap(e), held = [e.ctrlKey || e.metaKey ? 'Ctrl' : 0, e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean); if (!caps.has(c) || c === 'Esc') return false; return tell(c, held); };
+  const row = (id) => { const [k, a, b] = KEYS.find(([x]) => x === id); return el('div', {}, el('dt', { textContent: t(k) }), el('dd', {}, ...one(a), ...(b ? [el('i', { textContent: t(k === 'up' ? 'keyOr' : 'keyTo') }), ...one(b)] : []))); };
+  tell(null); return [board, say, el('div', { class: 'keylists' }, ...groups.map(([name, ids]) => el('section', { 'data-group': name }, el('h4', {}, el('i'), t(name)), el('dl', { class: 'keys' }, ...ids.filter(has).map(row)))))];
 }
 // What each diagram looks like, for choosing the one to open with.
 const VIEW_ART = {
@@ -1338,7 +1359,7 @@ function applyConfig(animate = true) {
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
   $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i), ...(id === 'vault' ? [el('span', { textContent: t('vaultShort') })] : [])); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
-  $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
+  windowButtons(); $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
   $('#viewtabs').ariaLabel = t('viewsLabel'); $('#grip').ariaLabel = t('grip');
   setTabs('#viewtabs', VIEWS.map((v) => el('button', { role: 'tab', tabIndex: v === cfg.view ? 0 : -1, textContent: t(v), 'aria-selected': String(v === cfg.view), onclick: () => { save({ view: v }); applyConfig(); } })));
   starView();
@@ -1350,10 +1371,10 @@ function applyConfig(animate = true) {
   if (animate || !vols.length) return goHome();
   drawRecent(); return drawDisks(vols);
 }
-$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#bin').append(icon('trash')); $('#bin').onclick = openTrash; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#bin').append(icon('trash')); $('#bin').onclick = openTrash; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pin').onclick = pin; $('#full').onclick = () => host.call('full'); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 for (const [id, view] of MODE_BUTTONS) $('#' + id).onclick = () => showAs(view);
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
-$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
+$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...($('#full').offsetParent ? [] : [info.canPin && ['pin', t(info.pinned ? 'unpin' : 'keyPin'), pin], [info.full ? 'leave' : 'full', t(info.full ? 'fullOff' : 'keyFull'), () => host.call('full')]].filter(Boolean)), ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 // From the search box to the first thing found, for the keyboard.
 async function toResults() {
   const box = $('#search'), text = box.value; if (!text.trim()) return;
@@ -1364,18 +1385,22 @@ async function toResults() {
   box.blur(); pickRow(i, {}); vlist.reveal(i);
 }
 let typing; $('#search').oninput = (e) => { clearTimeout(typing); typing = setTimeout(() => { const v = e.target.value.trim(); if (v) query(e.target.value); else if (S.tab === 'results') { unselect(); S.tab = 'folders'; tabs(); lists(); } }, 220); };
-{ const g = $('#grip'); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); g.onpointermove = (m) => set(m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { set(cfg.split + (e.key === 'ArrowLeft' ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
+{ const g = $('#grip'), stacked = matchMedia('(orientation: portrait) and (min-height: 900px)'), turn = () => g.setAttribute('aria-orientation', stacked.matches ? 'horizontal' : 'vertical'); stacked.onchange = turn; turn(); const set = (x) => { cfg.split = Math.max(0.25, Math.min(0.72, x)); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%'); }; g.onpointerdown = (e) => { g.setPointerCapture(e.pointerId); const box = $('#split').getBoundingClientRect(); g.onpointermove = (m) => set(stacked.matches ? (m.clientY - box.top) / box.height : m.clientX / innerWidth); g.onpointerup = () => { g.onpointermove = null; save({ split: cfg.split }); }; }; g.onkeydown = (e) => { const [less, more] = stacked.matches ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']; if (e.key === less || e.key === more) { e.preventDefault(); set(cfg.split + (e.key === less ? -0.03 : 0.03)); save({ split: cfg.split }); e.stopPropagation(); } }; }
 
 addEventListener('keydown', async (e) => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b' && vaultOk) {   // works everywhere, also in the open vault
     e.preventDefault(); const all = $('#dialog .ask') ? null : $('#dialog .flip.main.on'); if (all) return all.click();
     await hideAll(); if ($('#dialog .safe')) vaultList(); return;
   }
+  if (e.key === 'F11' && info.platform !== 'darwin') { e.preventDefault(); return e.repeat ? undefined : host.call('full'); }   // on a Mac the menu bar has it
+  if ($('#dialog .keyboard')?.closest('.panel:not([hidden])') && !e.defaultPrevented && !/^(Tab|Escape|Enter| )$/.test(e.key)) { if (keyLight(e)) e.preventDefault(); return; }
   if ($('#dialog').open) return; const ctrl = e.ctrlKey || e.metaKey, k = e.key;
+  if (ctrl && e.shiftKey && k.toLowerCase() === 't') { e.preventDefault(); return e.repeat ? undefined : pin(); }
   if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
   if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { e.preventDefault(); return diskMenu(); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
-  if (ctrl && k.toLowerCase() === 'f') { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
+  if (k === 'Escape' && info.full && !S.scanning && !S.sel.size && !S.check && !/INPUT|SELECT/.test(e.target.tagName) && $('#menu').hidden) return host.call('full');
+  if (ctrl && k.toLowerCase() === 'f' && !(e.ctrlKey && e.metaKey)) { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
   if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 't') { e.preventDefault(); return e.repeat ? undefined : openTrash(); }
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'n') { e.preventDefault(); if (S.rootPath && !e.repeat) makeFolder(S.focus); return; }
