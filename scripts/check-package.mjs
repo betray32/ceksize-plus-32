@@ -25,4 +25,4 @@ try {
   ok = r.native === (process.platform !== 'linux') && r.store.files[0] === 1;
 } catch (e) { console.error(e); }
 fs.rmSync(dir, { recursive: true, force: true });
-process.exit(ok ? 0 : 1);
+process.exitCode = ok ? 0 : 1;   // not exit(): leaving while a thread still loads the native library aborts the process
