@@ -105,7 +105,7 @@ The folder with a plus, above the list, makes a folder where you are. Right-clic
 
 ## The secret vault
 
-Right-click a folder and choose *Put in the secret vault*. It asks first. The chest at the top opens the vault, where you can open, scan or take out each folder. See them as a list with the files, size, last change and state of each one, sorted as you like, or as tiles. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
+Right-click a folder and choose *Put in the secret vault*. It asks first. The chest at the top opens the vault, where you can open, scan or take out each folder. With folders on more than one disk there is a card for each, with its name and how much of it the vault holds; click one to see only that disk. See them as a list with the files, size, last change and state of each one, sorted as you like, or as tiles. *Show all* makes them visible for a while without taking them out, for one disk or for all. *Hide all* hides them again at once, needs no password, and also happens when CekSize+ closes.
 
 The first time, it asks whether you want a password. Without one, anyone who opens CekSize+ can go in. You can add, change or remove it at any time, and the folders stay hidden all the same.
 
