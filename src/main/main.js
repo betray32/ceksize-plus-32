@@ -173,7 +173,7 @@ on('mount', (device) => mounting.mount(device));
 const coverOn = (at) => { const list = vault.items.filter((i) => i.shown && at.some((p) => within(p, i.path))).map((i) => i.path); if (list.length) return vault.cover(list); };
 on('unmount', (device) => mounting.unmount(device, coverOn));
 // Only something that is connected now, never a disk of the computer. Null when it can be unplugged.
-on('eject', async (id) => eject(String(id), (await volumes()).filter((v) => v.device).map((v) => v.path), coverOn));
+on('eject', async (a) => eject(String(a?.id ?? a), (await volumes()).filter((v) => v.device).map((v) => v.path), coverOn, a?.whole === true));
 // Only for the disk on screen. Resolves with every look at it, this one the last.
 on('history', ({ root, ...look }, w) => { if (path.resolve(String(root)) !== w.root) throw new Error('not on screen'); return new History(path.join(app.getPath('userData'), 'history.json')).add(w.root, look); });
 on('new-window', () => { createWindow(); });

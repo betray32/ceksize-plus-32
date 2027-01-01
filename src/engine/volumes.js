@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readMounts, disks } from './mounts.js';
-import { devices } from './drives.js';
+import { devices, filled } from './drives.js';
 
 let label = () => '', kind = () => 0, letters = null;
 if (process.platform === 'win32') {
@@ -47,22 +47,24 @@ export async function volumes() {
     } catch { return null; }
   }));
   const list = found.filter(Boolean), held = await devices(list.map((v) => v.path)).catch(() => new Map());
-  for (const v of list) { const d = held.get(v.path); if (d) v.device = { id: d.id, name: d.name, camera: d.camera, slot: d.slot, image: d.image }; }
+  for (const v of list) { const d = held.get(v.path); if (d) v.device = { id: d.id, name: d.name, camera: d.camera, reader: d.reader, apart: d.apart, slot: d.slot, image: d.image }; }
   return list;
 }
 
-// Tells when a disk appears or goes. Only the list of places is looked at, so sleeping disks are left alone.
+// Tells when a disk appears or goes. Only the list of places is looked at, and whether there is a card in the readers, so sleeping disks are left alone.
 export function watchDisks(tell, every = 2000) {
   // On Linux a disk may be plugged in without being mounted; that only shows here.
   const plugged = () => { try { return process.platform === 'linux' ? fs.readdirSync('/sys/class/block').filter((n) => !/^(loop|ram|zram)/.test(n)).join() : ''; } catch { return ''; } };
-  const look = () => { try { return places().join('\n') + '\0' + plugged(); } catch { return was; } };
-  let was = '\0', known = null, busy = false; was = look();
-  const first = volumes().then((l) => { known ??= l; });
+  const look = async () => { try { return (await filled(places())).join('\n') + '\0' + plugged(); } catch { return was; } };
+  let was = '\0', known = null, busy = false; const fresh = new Map();   // a card just put in may not answer yet: how many times more to ask
+  const first = Promise.all([look(), volumes()]).then(([w, l]) => { was = w; known ??= l; });
   const timer = setInterval(async () => {
-    const is = look(); if (busy || (is === was && !late)) return;
-    const others = is.split('\0')[1] !== was.split('\0')[1]; busy = true; was = is; late = false;
+    if (busy) return; busy = true;
     try {
-      await first; const list = await volumes(), there = is.split('\0')[0].split('\n'), has = (l, v) => l.some((x) => x.path === v.path);
+      await first; const is = await look(); if (is === was && !late) return;
+      if (is !== was) { const before = was.split('\0')[0].split('\n'); for (const p of is.split('\0')[0].split('\n')) if (p && !before.includes(p)) fresh.set(p, 15); }
+      const others = is.split('\0')[1] !== was.split('\0')[1]; was = is; late = false; const list = await volumes(), there = is.split('\0')[0].split('\n'), has = (l, v) => l.some((x) => x.path === v.path);
+      for (const [p, n] of fresh) if (!n || !there.includes(p) || has(list, { path: p })) fresh.delete(p); else { fresh.set(p, n - 1); late = true; }
       const added = list.filter((v) => !has(known, v)), removed = known.filter((v) => !there.includes(v.path));
       known = [...list, ...known.filter((v) => there.includes(v.path) && !has(list, v))];   // one that is only slow has not gone
       if (added.length || removed.length || others) tell({ list: known, added, removed });

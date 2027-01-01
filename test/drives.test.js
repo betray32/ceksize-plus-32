@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { cameraName, isCamera, neededByCamera } from '../src/engine/cameras.js';
+import { cameraName, isCamera, isReader, neededByCamera } from '../src/engine/cameras.js';
 import { scan } from '../src/engine/scanner.js';
 import { fromCamera, shots } from '../src/engine/queries.js';
 import { protectedReason } from '../src/main/protect.js';
@@ -18,6 +18,11 @@ test('a camera is called as on its body', () => {
 });
 test('a memory stick of a maker of cameras is not a camera, unless it has the folders of one', () => {
   assert.equal(isCamera('054c', 'Storage Media', false), false); assert.equal(isCamera('054c', 'ILCE-7M4', false), true); assert.equal(isCamera('04b0', 'D750', true), true); assert.equal(isCamera('0781', 'Cruzer Blade', true), false);
+});
+test('a card reader is told from a camera and from a memory stick', () => {
+  const USB = (n) => `USB\\VID_${n}\\1`;
+  for (const [id, ...says] of [[USB('0BDA&PID_0309'), 'USB3.0-CRW', 'Generic- Multi-Card'], [USB('05E3&PID_0749'), 'USB3.0 Card Reader'], [USB('054C&PID_0D1E'), 'MRW-G2'], ['SD\\VID_03&OID_5344\\5', ''], ['disk4', 'Built In SDXC Reader']]) assert.equal(isReader(id, ...says), true, says[0]);
+  for (const [id, ...says] of [[USB('054C&PID_0DA5'), 'ILCE-7M4', 'Sony DSC'], [USB('0781&PID_5567'), 'Cruzer Blade', 'SanDisk Cruzer Blade'], [USB('054C&PID_09C2'), 'Storage Media'], [USB('05E3&PID_0610'), 'USB2.0 Hub'], ['disk4', 'Discard SSD']]) assert.equal(isReader(id, ...says), false, says[0]);
 });
 test('the disk of the system is never something to eject', async () => {
   const home = path.parse(os.homedir()).root, list = await volumes(), v = list.find((x) => x.path === (process.platform === 'win32' ? home : '/'));

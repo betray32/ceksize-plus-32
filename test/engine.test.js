@@ -210,6 +210,16 @@ test('disks are listed, and one that comes or goes is told', { timeout: 20000 },
   execFileSync('subst.exe', [letter + ':', '/D']); await wait(2); assert.deepEqual(told[1]?.removed.map((v) => v.path), [letter + ':\\']); assert.equal(told[1].list.length, list.length);
 });
 
+test('a disk that does not answer when it appears is asked again', { skip: process.platform !== 'win32', timeout: 20000 }, async () => {
+  const { createRequire } = await import('node:module'), define = createRequire(import.meta.url)('koffi').load('kernel32.dll').func('int __stdcall DefineDosDeviceW(uint32_t flags, str16 name, str16 to)');
+  const letter = [...'TSRQP'].find((l) => !fs.existsSync(l + ':\\')), d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cek-late-')), 'card'), added = []; if (!letter) return;
+  const stop = watchDisks((m) => added.push(...m.added.map((v) => v.path)), 100), at = letter + ':\\';
+  try {
+    await new Promise((r) => setTimeout(r, 500)); assert.ok(define(0, letter + ':', d)); await new Promise((r) => setTimeout(r, 400)); assert.equal(added.includes(at), false);
+    fs.mkdirSync(d); for (let i = 0; i < 40 && !added.includes(at); i++) await new Promise((r) => setTimeout(r, 100)); assert.equal(added.includes(at), true);
+  } finally { stop(); define(2, letter + ':', null); fs.rmSync(path.dirname(d), { recursive: true, force: true }); }
+});
+
 test('a folder that comes back joins the scan without reading the rest again', async () => {
   const { scan } = await import('../src/engine/scanner.js'), { checkup } = await import('../src/engine/checkup.js'), { treemap } = await import('../src/engine/layouts.js'), { search, kinds } = await import('../src/engine/queries.js');
   const fsx = await import('node:fs'), osx = await import('node:os'), px = await import('node:path'), dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'ck-graft-')), P = (...n) => px.join(dir, ...n);

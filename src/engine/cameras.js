@@ -13,6 +13,8 @@ export function cameraName(vid, product) {
 }
 // A maker of cameras may also make memory sticks: either the name is that of a camera, or its folders are there.
 export const isCamera = (vid, product, folders) => !!maker(vid) && (folders || (maker(vid) === 'Sony' && SONY.test(String(product ?? ''))));
+// A card reader stays plugged in: only the card comes out of it. Known by what it says of itself, or by the numbers of the common ones.
+export const isReader = (id, ...says) => /^(SD|SDA|MMC)\\/i.test(id) || /VID_(0BDA&PID_0[13]|05E3&PID_07(2[67]|3[26]|4[3589]|51|6[014]))/i.test(id) || says.some((s) => /\b(multi-?card|card|reader|crw|sd\/?mmc|sdxc|microsd)\b|\bMRW-/i.test(String(s ?? '')));
 // What a camera needs to find its own photos and videos. Without these folders it asks to repair the card, or to format it.
 // `has` tells whether a path exists: a folder called DCIM on a common disk is like any other.
 const NEEDS = [/^(dcim|private|avf_info)$/, /^avf_info\//, /^private\/(database|sony|m4root|avchd|xdroot)$/, /^private\/(database|sony)\//, /^private\/m4root\/(clip|general|sub|take|thmbnl|mediapro\.xml)$/];
