@@ -13,7 +13,7 @@ test('a disk with room and nothing to clean is at its best, and each problem low
   assert.deepEqual(disk({}), { score: 100, level: 'good' });
   assert.deepEqual(disk({ free: 0 }), { score: 40, level: 'bad' });
   assert.equal(disk({ safe: 200 * GB }).score, 60);
-  assert.ok(disk({ review: 50 * GB }).score > disk({ safe: 50 * GB }).score);
+  assert.ok(disk().score > disk({ safe: 50 * GB }).score); assert.equal(disk({ review: 500 * GB }).score, 100);   // old files of the person are not a fault
   assert.equal(health({ total: 8000 * GB, free: 400 * GB, safe: 0, review: 0 }).score, 100);   // little of a big disk is still a lot
   assert.equal(disk({ free: 20 * GB }).level, 'bad');
   const empty = health({ total: GB, free: GB, safe: 0, review: 0 }); assert.equal(empty.score, 100);

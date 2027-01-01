@@ -52,13 +52,12 @@ test('the heaviest places are the ones that say something', () => {
   const r = run(MAC()), most = r.most.map((d) => d.path);
   assert.equal(most[0], '/Users/ana/Movies'); assert.ok(!most.includes('/Users') && !most.includes('/Users/ana'), most.join()); assert.ok(most.length <= 6);
   for (const a of most) assert.ok(!most.some((b) => b !== a && b.startsWith(a + '/')), 'nothing is counted twice');
-  assert.deepEqual(r.least.map((d) => d.name), ['Library', 'Applications', 'Users']);
 });
 test('a checkup on Windows, on an empty folder and after a removal', () => {
   const w = tree('C:\\', { Windows: { Temp: { a: [900, 900] } }, Users: { ana: { AppData: { Local: { Temp: { t: [70, 8], busy: [70, 1] }, App: { 'x.bin': [900, 900] } } }, Downloads: { 'setup.msi': [80, 1] }, Videos: { 'v.mp4': [600, 800] } } }, '$Recycle.Bin': { 'S-1': { r: [40, 2] } }, XboxGames: { 'g.pak': [900, 900] }, Tool: { 'Tool.exe': [2, 900], 'a.dll': [2, 900], 'big.bin': [500, 900], 'package.json': [1, 900], node_modules: { x: [30, 900] } } }, '\\'), r = run(w);
   assert.deepEqual(names(r, 'caches'), ['t']); assert.deepEqual(names(r, 'installers'), ['setup.msi']); assert.deepEqual(names(r, 'old'), ['v.mp4']); assert.deepEqual(names(r, 'bin'), ['$Recycle.Bin']); assert.equal(r.groups.length, 4);
   assert.ok(!r.most.some((d) => d.path.includes('node_modules\\')));
-  const e = run(tree('/x', {})); assert.deepEqual([e.total, e.safe, e.review, e.groups, e.most, e.least], [0, 0, 0, [], [], []]);
+  const e = run(tree('/x', {})); assert.deepEqual([e.total, e.safe, e.review, e.groups, e.most, e.small], [0, 0, 0, [], [], { count: 0, total: 0 }]);
   const s = MAC(), before = run(s).review; s.remove(find(s, '/Users/ana/Movies/trip.mov')); s.aggregate(); assert.equal(run(s).review, before - 5000 * MB);
 });
 test('a home folder that the system keeps in one of its places', () => {
@@ -68,4 +67,17 @@ test('a home folder that the system keeps in one of its places', () => {
 test('installers and the libraries of a project', () => {
   const r = run(tree('/', { Users: { ana: { Downloads: { 'setup.exe': [30, 1] }, web: { 'package.json': [1, 1], node_modules: { a: { i: [90, 1] } } } } } }));
   assert.deepEqual(names(r, 'installers'), ['setup.exe']); assert.ok(!r.most.some((d) => d.name === 'a'));
+});
+test('a cache in use stays, and what hardly weighs is added up', () => {
+  const s = tree('/', { home: { ana: { '.cache': { busy: { a: [900, 0] }, idle: { a: [300, 30] } } } } }), r = run(s);
+  assert.deepEqual(names(r, 'caches'), ['idle']); assert.equal(Math.round(r.safe / MB), 300);
+  const many = run(tree('/x', { big: { a: [5000, 1] }, ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['f' + i, { a: [40, 1] }])) }));
+  assert.equal(many.small.count, 30); assert.equal(Math.round(many.small.total / MB), 1200);
+});
+test('what cannot be told apart from something in use is not offered', () => {
+  const s = tree('/', { web: { 'package.json': [1, 1], node_modules: { a: { 'package.json': [1, 1], node_modules: { b: [30, 1] } } } }, rs: { 'Cargo.toml': [1, 1], target: { deep: { 'big.rlib': [300, 500] } } }, mine: { target: { 'v.mp4': [300, 500] } } });
+  for (const p of ['/web/node_modules', '/web/node_modules/a', '/rs/target', '/rs/target/deep']) assert.deepEqual(run(s, find(s, p)).groups, [], p);
+  assert.deepEqual(names(run(s, find(s, '/mine/target')), 'old'), ['v.mp4']); assert.deepEqual(names(run(s), 'dev'), ['target', 'node_modules']);
+  assert.deepEqual(run(tree('C:\\', { 'hiberfil.sys': [6000, 500], 'pagefile.sys': [9000, 500] }, '\\')).groups, []);
+  assert.deepEqual(run(tree('/d', { 'x.mp4': [500, NOW / 86400] })).groups, []);
 });

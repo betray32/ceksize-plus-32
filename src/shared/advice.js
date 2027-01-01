@@ -4,9 +4,10 @@ export const ENOUGH = { share: 0.2, bytes: 150 * GB };   // free space that is p
 export const TOO_MUCH = 0.15;                            // of the disk, when it could go
 const part = (x) => Math.max(0, Math.min(1, x || 0));
 
-// From 0 to 100: 60 for the free space, and 40 for having little that could go. What needs a look first counts half.
-export function health({ free, total, safe, review }) {
-  const room = part(Math.max(free / total / ENOUGH.share, free / ENOUGH.bytes)), waste = (safe + review / 2) / total;
+// From 0 to 100: 60 for the free space, and 40 for having little that is safe to remove. What needs a look first does not count:
+// it may be what the person wants to keep, such as old videos.
+export function health({ free, total, safe }) {
+  const room = part(Math.max(free / total / ENOUGH.share, free / ENOUGH.bytes)), waste = safe / total;
   const score = Math.round(60 * room + 40 * (1 - part(waste / TOO_MUCH)));
   return { score, level: free / total < 0.05 && free < 50 * GB ? 'bad' : score >= 75 ? 'good' : score >= 45 ? 'fair' : 'bad' };
 }

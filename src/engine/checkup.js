@@ -9,7 +9,7 @@ export const LIMITS = { least: MB, tempDays: 7, download: 10 * MB, downloadDays:
 // In the home folder. 'inside' offers what the folder holds, one by one; 'whole' offers the folder itself.
 // 'idle' is as 'inside', without what was touched lately: a program may be using it.
 const PLACES = {
-  '/library/caches': ['caches', 'inside'], '/library/logs': ['caches', 'inside'], '/.cache': ['caches', 'inside'], '/appdata/local/temp': ['caches', 'idle'], '/appdata/local/crashdumps': ['caches', 'inside'],
+  '/library/caches': ['caches', 'inside'], '/library/logs': ['caches', 'inside'], '/.cache': ['caches', 'idle'], '/appdata/local/temp': ['caches', 'idle'], '/appdata/local/crashdumps': ['caches', 'inside'],
   '/library/developer/xcode/deriveddata': ['dev', 'inside'], '/library/developer/coresimulator/caches': ['dev', 'inside'], '/.npm/_cacache': ['dev', 'whole'], '/.gradle/caches': ['dev', 'whole'], '/.cargo/registry/cache': ['dev', 'whole'],
   '/appdata/local/npm-cache/_cacache': ['dev', 'whole'], '/appdata/local/pip/cache': ['dev', 'whole'], '/appdata/local/yarn/cache': ['dev', 'whole'], '/.nuget/packages': ['dev', 'whole'],
   '/.trash': ['bin', 'whole'], '/.local/share/trash': ['bin', 'whole'],
@@ -19,6 +19,7 @@ const PLACES = {
 // Made again by the tools of a project. Only next to the file that proves there is a project.
 const LEFTOVERS = { node_modules: 'package.json', '.next': 'package.json', '.nuxt': 'package.json', '.parcel-cache': 'package.json', '.turbo': 'package.json', target: 'cargo.toml', pods: 'podfile', __pycache__: null };
 const RECYCLED = /^[a-z]:\/\$recycle\.bin$/;   // Windows keeps one on each drive
+const MEMORY = /^[a-z]:\/(hiberfil|pagefile|swapfile)\.sys$/;   // where Windows keeps what is in memory
 const INSTALLERS = new Set(['exe', 'dmg', 'pkg', 'iso', 'msi', 'msix', 'deb', 'rpm', 'appimage']);
 // Folders that a program or the system looks after: their old files are not leftovers.
 const BUNDLE = /\.(app|framework|bundle|plugin|component|vst3?|kext|photoslibrary|musiclibrary|tvlibrary|imovielibrary|fcpbundle|logicx|band|lrdata|lrlibrary|sparsebundle)$/;
@@ -42,11 +43,14 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
   };
   let stale = 0;   // what the person has not changed for a year: programs and the system do not count
   const kids = (i) => store.children(i).filter((c) => !(store.flags[c] & F_LINK));
-  const days = (i) => (now - store.newest[i]) / DAY;
+  const days = (i) => (store.newest[i] ? (now - store.newest[i]) / DAY : 0);   // without a date nothing says it is old
 
   // The folder looked at may itself be inside one of those.
   const start = plain(store.path(dir)); let own = true, at = '';
   for (const part of start.split('/')) { at = at ? at + '/' + part : part; const p = /^[a-z]:/.test(at) || at.startsWith('/') ? at : '/' + at; if (part) own = isHome(p) || (own && !cared(p, part)); }
+  // Nor are the parts of what the tools of a project made: without them the rest of it does not work.
+  if (/\/(node_modules|\.next|\.nuxt|__pycache__)(\/|$)/.test(start)) own = false;
+  for (let i = dir; own && i > 0; i = store.parent[i]) { const proof = LEFTOVERS[store.name(i).toLowerCase()]; if (proof && store.children(store.parent[i]).some((c) => !store.isDir(c) && store.name(c).toLowerCase() === proof)) own = false; }
   const placeOf = (p) => { const rel = inHome(p); return RECYCLED.test(p) ? ['bin', 'whole'] : rel === null ? undefined : PLACES[rel]; };
   const offer = ([key, how], i) => { for (const c of kids(i)) if (how === 'inside' || days(c) >= LIMITS.tempDays) put(key, c); };
   const spot = placeOf(start), stack = [];
@@ -59,7 +63,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
     const beside = (n) => (names ??= new Set(list.filter((c) => !store.isDir(c)).map((c) => store.name(c).toLowerCase()))).has(n);
     for (const c of list) {
       if (!(store.flags[c] & F_DIR)) {
-        if (!free) continue;
+        if (!free || MEMORY.test(path + '/' + store.name(c).toLowerCase())) continue;
         const size = store.alloc[c], age = days(c); if (age >= LIMITS.oldDays) stale += size;
         if (inDownloads && INSTALLERS.has(store.exts[store.ext[c]])) put('installers', c);
         else if (inDownloads && size >= LIMITS.download && age >= LIMITS.downloadDays) put('downloads', c);
@@ -79,7 +83,7 @@ export function checkup(store, dir, { now = Date.now() / 1000, home = os.homedir
   const withPath = (i) => ({ ...describe(store, i), path: store.path(i) }), heavy = (a, b) => store.alloc[b] - store.alloc[a] || a - b;
   const out = [...groups.values()].map(({ ids, ...g }) => ({ ...g, items: ids.sort(heavy).slice(0, limit).map(withPath) })).sort((a, b) => b.safe - a.safe || b.total - a.total);
   const sum = (safe) => out.reduce((a, g) => a + (g.safe === safe ? g.total : 0), 0);
-  return { total: store.alloc[dir], stale, safe: sum(true), review: sum(false), groups: out, most: heaviestPlaces(store, dir).map(withPath), ...lightest(store, dir, withPath) };
+  return { total: store.alloc[dir], stale, safe: sum(true), review: sum(false), groups: out, most: heaviestPlaces(store, dir).map(withPath), small: lightest(store, dir) };
 }
 
 // The places that explain the weight. A folder that is only the way to a heavier one gives its place to what it holds,
@@ -96,9 +100,8 @@ function heaviestPlaces(store, dir, n = 6) {
   }
   return list.slice(0, n);
 }
-// What hardly counts: everything under one hundredth of the whole, and the lightest folders of all.
-function lightest(store, dir, withPath, n = 5) {
-  const all = store.children(dir).filter((i) => !(store.flags[i] & F_LINK) && store.alloc[i] > 0), small = all.filter((i) => store.alloc[i] < store.alloc[dir] / 100);
-  const dirs = all.filter((i) => store.isDir(i)), from = dirs.length >= 2 ? dirs : all;
-  return { least: from.sort((a, b) => store.alloc[a] - store.alloc[b] || a - b).slice(0, n).map(withPath), small: { count: small.length, total: small.reduce((a, i) => a + store.alloc[i], 0) } };
+// Everything under one hundredth of the whole. Together it may still be a lot.
+function lightest(store, dir) {
+  const small = store.children(dir).filter((i) => !(store.flags[i] & F_LINK) && store.alloc[i] > 0 && store.alloc[i] < store.alloc[dir] / 100);
+  return { count: small.length, total: small.reduce((a, i) => a + store.alloc[i], 0) };
 }
