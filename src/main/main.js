@@ -174,6 +174,7 @@ on('pin', (top, w) => { w.pinned = top === true; w.win.setAlwaysOnTop(w.pinned);
 on('copy', (text) => clipboard.writeText(String(text)));
 on('open-bin', () => { if (process.platform !== 'win32') return shell.openPath(path.join(app.getPath('home'), process.platform === 'darwin' ? '.Trash' : '.local/share/Trash/files')); spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); });
 on('open', (p) => (ambiguous(guard(p)) ? 'name' : shell.openPath(guard(p))));
+on('repository', () => shell.openExternal('https://github.com/betray32/ceksize-plus-32'));
 on('reveal', (p) => { if (ambiguous(guard(p))) return 'name'; shell.showItemInFolder(guard(p)); });
 // Null when the folder was made, or why not.
 on('make-folder', async ({ dir, name }) => {
