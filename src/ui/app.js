@@ -648,6 +648,12 @@ async function preview(d) {
   else body = el('p', { textContent: t('noPreview') });
   dialog('view', el('h2', { textContent: d.name }), body, el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('open'), onclick: () => openItem(d) }), el('button', { class: 'plain', textContent: t('close'), onclick: closeDialog })));
 }
+// The hidden folders that would go too, perhaps of a vault whose list was lost. Null when it was stopped, or could not look.
+async function hiddenWith(paths) {
+  let box, stopped = false; const stop = () => { if (stopped || !box) return; stopped = true; host.call('hidden-stop'); };
+  const late = setTimeout(() => { if ($('#dialog').open) return; box = waitBox(t('hidesLooking'), 130); dialog('ask', box, el('div', { class: 'end' }, el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog }))); $('#dialog').addEventListener('close', stop, { once: true }); }, 400);
+  try { return await host.call('hidden-with', paths); } catch { if (!stopped) toast(t('hidesFailed')); return null; } finally { clearTimeout(late); if (box && !stopped) { $('#dialog').removeEventListener('close', stop); stopped = true; if (box.isConnected) await new Promise((r) => { $('#dialog').addEventListener('close', r, { once: true }); closeDialog(); }); } }   // the event comes late, and would close what opens next
+}
 // One at a time, popup included: a second press of the key must not ask, or delete, twice.
 let removing = false;
 async function removeItems(permanent) {
@@ -662,27 +668,29 @@ async function removeNow(permanent) {
   const keep = paths.map((p) => !nested(p)); list = list.filter((_, i) => keep[i]); paths = paths.filter((_, i) => keep[i]);
   const why = await host.call('protected', { paths, permanent }), blocked = why.findIndex(Boolean);
   if (blocked >= 0) return toast(t({ name: 'oddName', vault: 'inVault' }[why[blocked]] ?? 'protected', list[blocked].name));
+  const hidden = list.some((d) => d.dir) ? await hiddenWith(paths) : []; if (!hidden || token !== S.token) return;
   const what = () => (list.length === 1 ? list[0].name : t('items', num(list.length))), size = bytes(list.reduce((a, d) => a + d.alloc, 0));
-  if (permanent || cfg.confirmTrash) {
-    const skip = el('input', { type: 'checkbox' });
+  if (permanent || cfg.confirmTrash || hidden.length) {
+    const skip = el('input', { type: 'checkbox' }), sure = el('input', { type: 'checkbox', onchange: () => { go.disabled = !sure.checked; } }); let go;
     const ok = await new Promise((done) => {
-      const go = el('button', { class: permanent ? 'danger' : 'primary', textContent: t(permanent ? 'erase' : 'trash'), onclick: () => {
+      go = el('button', { class: permanent ? 'danger' : 'primary', disabled: hidden.length > 0, textContent: t(permanent ? 'erase' : 'trash'), onclick: () => {
         // The deletion starts now. The drawing plays meanwhile, so it costs no time.
-        done(true); go.disabled = no.disabled = skip.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
+        done(true); go.disabled = no.disabled = skip.disabled = sure.disabled = true; art.classList.add('go'); setTimeout(() => art.isConnected && closeDialog(), calm() ? 0 : 680);
       } });
       go.onkeydown = (e) => { if (e.repeat) e.preventDefault(); };   // the Enter that opened the popup, still held
       const art = farewell(list.some((d) => d.dir), permanent), no = el('button', { class: 'plain', textContent: t('cancel'), onclick: closeDialog });
       dialog('bye' + (permanent ? ' forever' : ''), art, el('h2', { textContent: t(permanent ? 'eraseQ' : 'trashQ', what()) }), el('strong', { class: 'freed', textContent: size }), el('p', { textContent: t(permanent ? 'eraseText' : 'trashText') }),
         el('div', { class: 'names' }, ...paths.slice(0, 50).flatMap((p) => [p, el('br')]), paths.length > 50 ? t('truncated', num(paths.length - 50)) : ''),
-        permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, no, go));
-      (permanent ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
+        hidden.length ? el('div', { class: 'hides', role: 'alert' }, el('b', {}, icon('hidden'), t('hidesInside', num(hidden.length))), el('p', { textContent: t('hidesText') }), el('ul', {}, ...hidden.slice(0, 50).map((p) => el('li', { textContent: p }))), hidden.length > 50 && el('p', { textContent: t('truncated', num(hidden.length - 50)) }), el('label', { class: 'check' }, sure, t('hidesSure')))
+          : permanent ? null : el('label', { class: 'check' }, skip, t('dontAsk')), el('div', { class: 'end' }, hidden.length > 0 && vaultOk && el('button', { class: 'plain first', textContent: t('hidesRescue'), onclick: () => { done(false); openVault(null, findLost); } }), no, go));
+      (permanent || hidden.length ? no : go).focus(); $('#dialog').addEventListener('close', () => done(false), { once: true });
     });
     if (!ok || token !== S.token) return; if (skip.checked) save({ confirmTrash: false });
   }
   if (token !== S.token) return;
   S.deleting = { what, done: 0, total: 0 }; let res; status();
   visitStale();
-  try { res = await host.call('delete', { paths, permanent }); } finally { S.deleting = false; status(); }
+  try { res = await host.call('delete', { paths, permanent, aware: hidden.length > 0 }); } finally { S.deleting = false; status(); }
   if (token !== S.token) return;
   const part = list.find((d, i) => d.dir && res[i].part), gone = list.filter((_, i) => res[i].ok), bad = list.length - gone.length;
   const r = await ask('remove', { ids: gone.map((d) => d.id) }); S.root = r.root;
@@ -855,7 +863,7 @@ function askPassword(title, text, action, method, next) {
 // `then`: what to open once the password is right, in place of the vault.
 async function openVault(pending, then = vaultList) {
   const v = await host.call('vault'); if (v.broken) return vaultLost();
-  const go = async () => { if (pending) await hideItems(pending); then(); };
+  const go = async () => { if (pending) await hideItems(pending); await then(); if (then === vaultList) askBefore(); };
   if (!v.exists) return askPassword(t('vaultNew'), t({ darwin: 'vaultIntroMac', linux: info.kde ? 'vaultIntroKde' : 'vaultIntroLinux' }[info.platform] ?? 'vaultIntro'), t('create'), 'vault-create', go);
   const p = field(t('passwordOrCode'));
   vaultForm(t('vault'), '', [p], t('unlock'), async (say) => {
@@ -864,6 +872,11 @@ async function openVault(pending, then = vaultList) {
     if (r.recovery) return changePassword(t('recovered'), then);
     then();
   });
+}
+// A new vault knows nothing of an earlier one, as after formatting the computer, whose folders may still be hidden on another disk.
+function askBefore() {
+  if (!$('#dialog .safe')) return;
+  vaultAsks({ art: seeker(120), title: t('beforeAsk'), text: [el('p', { textContent: t('beforeText') }), el('p', { textContent: t('beforeLater') })], no: t('beforeNo'), yes: t('beforeYes'), act: findLost });
 }
 // The list is there but cannot be read, as after installing Windows again.
 function vaultLost() {

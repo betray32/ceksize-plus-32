@@ -109,7 +109,7 @@ Right-click a folder and choose *Put in the secret vault*. The padlock at the to
 
 **It hides folders, it does not encrypt them.** It keeps them out of sight on a shared computer. Someone who knows the exact path, or uses other tools, can still reach them. For real protection use an encrypted vault such as [Cryptomator](https://cryptomator.org) or [VeraCrypt](https://veracrypt.fr).
 
-Uninstalling the app keeps the vault's list, so installing it again brings everything back. If the list is lost, as after formatting the computer, *Find lost hidden folders* in the settings looks on every disk for the folders that are still hidden.
+Uninstalling the app keeps the vault's list, so installing it again brings everything back. If the list is lost, as after formatting the computer, *Find lost hidden folders* in the settings looks on every disk for the folders that are still hidden. A new vault offers to do it, and before deleting a folder CekSize+ warns if hidden folders would go with it.
 
 Nothing inside the folders is changed or moved. You can also show a folder yourself:
 

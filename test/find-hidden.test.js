@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findHidden } from '../src/engine/find-hidden.js';
+import { findHidden, hiddenIn } from '../src/engine/find-hidden.js';
 import { cover, uncover } from '../src/main/hide.js';
 import { Vault } from '../src/main/vault.js';
 
@@ -39,5 +39,14 @@ test('a vault that cannot be read can start again, and the old list is kept', as
     v.restart(); assert.ok(!v.broken && !v.exists); await v.setPassword('abcd');
     assert.ok(!new Vault({ file, hider: {} }).broken); assert.ok(fs.readdirSync(dir).some((n) => fs.readFileSync(path.join(dir, n), 'utf8') === 'not a list'));
     assert.throws(() => v.restart());   // never on one that works
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('what would go with a folder that is deleted: itself, or the hidden ones inside', async () => {
+  const dir = place(), inner = path.join(dir, 'old', 'AppData', 'x', 'secret'), plain = path.join(dir, 'plain');
+  try {
+    for (const p of [inner, path.join(plain, 'deep')]) fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(dir, 'file'), 'x'); fs.symlinkSync(path.join(dir, 'old'), path.join(plain, 'link'), 'junction');
+    cover(inner); assert.deepEqual(await hiddenIn(path.join(dir, 'old')), [inner]); assert.deepEqual(await hiddenIn(inner), [inner]);
+    for (const p of [plain, path.join(plain, 'link'), path.join(dir, 'file')]) assert.deepEqual(await hiddenIn(p), [], p);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

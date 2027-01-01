@@ -173,13 +173,29 @@ on('make-folder', async ({ dir, name }) => {
 // Both the path as it is written and where it really is.
 const forbidden = (p, known) => { const home = app.getPath('home'), real = realPlace(p, known); return protectedReason(p, { home }) ?? protectedReason(real, { home }) ?? (vault.holds(p) || vault.holds(real) ? 'vault' : null); };
 on('protected', ({ paths, permanent }) => { const known = new Map(); return paths.map((p) => forbidden(p, known) ?? (!permanent && ambiguous(p) ? 'name' : null)); });
-on('delete', async ({ paths, permanent }, w) => {
-  const out = [];
+// The hidden folders that would go with each of these. A vault whose list was lost, as after installing the system again, does not
+// know its folders, but they are still hidden on the disk. Throws if it could not look: then nothing is deleted.
+function hiddenWith(paths, w) {
+  const dirs = paths.filter((p) => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } }); if (!dirs.length) return Promise.resolve(new Map());
+  const kid = utilityProcess.fork(path.join(here, '..', 'engine', 'find-hidden.js'), [], { serviceName: 'CekSize search' }); w.looking = kid;
+  return new Promise((done, fail) => {
+    kid.on('message', (m) => { if (m.found) done(new Map(dirs.map((p, i) => [p, m.found[i]]))); else fail(new Error(m.error)); kid.kill(); });
+    kid.on('exit', () => fail(new Error('stopped')));
+    kid.postMessage({ paths: dirs, skip: process.platform === 'linux' ? readMounts().map((m) => m.path) : [] });
+  }).finally(() => { if (w.looking === kid) w.looking = null; });
+}
+on('hidden-with', async (paths, w) => [...(w.hiddenSeen = await hiddenWith(paths.map(guard), w)).values()].flat());
+on('hidden-stop', (_, w) => { w.looking?.kill(); });
+// `aware`: the person was shown the hidden folders that go too, and wants it all the same.
+on('delete', async ({ paths, permanent, aware }, w) => {
+  const out = [], seen = w.hiddenSeen; w.hiddenSeen = null;
+  const more = paths.map(guard).filter((p) => !seen?.has(p)), held = new Map(seen); if (more.length) for (const [p, found] of await hiddenWith(more, w)) held.set(p, found);
   for (const raw of paths) {
     let part = false;
     try {
       let p = guard(raw);
       if (forbidden(p)) throw new Error('protected');
+      if (held.get(p)?.length && !aware) throw new Error('hidden');
       if (ambiguous(p)) { if (!permanent) throw new Error('name'); p = literal(p); }
       if (permanent) { part = true; await fs.promises.rm(p, { recursive: true, maxRetries: 2 }); }
       else await shell.trashItem(p);
