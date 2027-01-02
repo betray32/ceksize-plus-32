@@ -16,7 +16,11 @@
     <button id="home" class="brand"><img src="assets/icon.png" alt="" width="26" height="26"></button>
     <button id="up" class="icon"></button>
     <button id="disk" aria-haspopup="menu" hidden></button>
-    <nav id="trail"></nav>
+    <div id="path">
+      <nav id="trail"></nav>
+      <button id="goto"></button>
+      <input id="typed" type="text" role="combobox" aria-controls="places" aria-expanded="false" aria-autocomplete="list" spellcheck="false" autocomplete="off" hidden>
+    </div>
     <input id="search" type="search" spellcheck="false">
     <button id="scan" class="plain"></button>
     <button id="bin" class="icon"></button>
@@ -61,6 +65,7 @@
     </div>
   </main>
   <footer id="status"></footer>
+  <div id="places" role="listbox" hidden></div>
   <div id="tip" hidden></div>
   <div id="menu" role="menu" hidden></div>
   <div id="toast" role="status"></div>

@@ -1,6 +1,6 @@
 import { CATEGORIES } from '/shared/categories.js';
 import { MINUTES, openFor } from '/shared/vault-time.js';
-import { badName } from '/shared/names.js';
+import { badName, looksPath } from '/shared/names.js';
 import { health, advise, changes } from '/shared/advice.js';
 import { t, num, bytes, percent, date, setup, languageOf, spanish } from './i18n.js';
 import * as charts from './charts.js';
@@ -90,6 +90,7 @@ const percentWidth = (x) => Math.max(0, Math.min(100, x * 100)).toFixed(2) + '%'
 // `view`: go straight to the analysis ('look') or to what could go ('clean').
 async function start(root, view = null) {
   if (S.deleting) return toast(t('deleteFirst'));   // the ids being deleted belong to this scan
+  closeGo();
   if (visit && visit.root !== root) visit = null;
   S.next = view ?? (S.rootPath === root ? S.check?.view : null) ?? null; closeCheck(); S.history = S.bin = null;
   const token = S.token = {}, keep = visit ? (visit.fresh ? 'put' : 'hold') : undefined; if (visit) visit.fresh = false;
@@ -134,7 +135,7 @@ async function visitKept(d) {
     const at = S.focus ? await ask('path', { ids: [S.focus] }).catch(() => []) : [];
     from = { root: S.rootPath, whole: !S.scanning && !!S.root, path: at[0], focus: S.focus, past, ahead, open: new S.open.constructor(S.open), info: S.root, ms: S.ms, partial: S.partial, tab: S.tab, found: S.tab === 'results' ? S.resultsOf : null };
   }
-  visit = { name: d.name, root: d.at, from: from ?? null, fresh };
+  visit = { name: d.name, root: d.at, from: from ?? null, fresh, out: d.plain };
   start(d.at);
 }
 const visitStale = (out) => { if (visit?.from) visit.from.whole = false; if (visit && out === visit.root) visit.out = true; };   // something changed on the disk: scan again on the way back
@@ -160,7 +161,7 @@ async function leaveVisit() {
   if (id) focusOn(id, true); if (from.found) query(from.found);
 }
 async function goHome() {
-  closeCheck();
+  closeCheck(); closeGo();
   diskAsk++; MENU.hidden = true; visit = null; S.token = null; S.scanning = false; ask('stop'); ask('forget'); await host.call('home');
   S.rootPath = ''; $('#work').hidden = true; $('#start').hidden = false; controls(); status();
   $('#volumes').replaceChildren(waitBox(t('loading'), 130));
@@ -280,13 +281,14 @@ function crumbs(trail) {
 // With no room for every name, the folders in the middle go behind one button, the farthest first, so that the rest can be read.
 // The start of the path goes there last, for the folder in view to keep its name.
 function fold() {
-  const box = $('#trail'), trail = S.trail ?? []; box.querySelector('.folded')?.remove(); for (const e of box.children) e.hidden = false; if (trail.length < 2) return;
+  const box = $('#trail'), trail = S.trail ?? []; box.querySelector('.folded')?.remove(); for (const e of box.children) e.hidden = false; $('#goto').classList.remove('tight'); if (trail.length < 2) { const b = box.firstElementChild; if (b && [b, ...b.children].some((x) => x.scrollWidth > x.clientWidth + 1)) $('#goto').classList.add('tight'); return; }
   const names = [...box.querySelectorAll('button')], gaps = [...box.querySelectorAll('i')], cut = (b) => b.scrollWidth > b.clientWidth + 1; let n = 0;
+  $('#goto').classList.remove('tight'); if (names.some(cut)) $('#goto').classList.add('tight');   // the path needs the room more than the words on the button
   const more = el('button', { class: 'folded', textContent: '…', title: t('foldedPath'), 'aria-label': t('foldedPath'), 'aria-haspopup': 'menu', onclick: () => { const r = more.getBoundingClientRect(); openMenu({ clientX: r.left, clientY: r.bottom + 6 }, trail.slice(names[0].hidden ? 0 : 1, n + 1).map((p) => ['reveal', base(p.name.replace(/\\$/, '')) || p.name, () => focusOn(p.id)])); } });
   while (n < trail.length - 2 && names.slice(n + 1).some(cut)) { n++; names[n].hidden = true; if (n === 1) gaps[0].after(more); else gaps[n - 1].hidden = true; }
   if (cut(names.at(-1))) { names[0].hidden = true; if (n) gaps[0].hidden = true; else gaps[0].before(more); }
 }
-new ResizeObserver(fold).observe($('#trail'));   // its room also changes without the window
+new ResizeObserver(fold).observe($('#path'));   // its room also changes without the window
 let counted = 0, countTurn = 0;
 function countTo(v) {
   const out = $('#total strong'), from = counted, mine = ++countTurn, t0 = performance.now(); counted = v;
@@ -359,6 +361,7 @@ async function drawLists() {
     frame('full', [['name', t('name'), 1], [m, t(m), 1], ['share', t('share')], ['files', t('files'), 1, 'c-files'], ['mtime', t('modified'), 1, 'c-date']]);
     fill(out);
   } else if (S.tab === 'largest') await flat(ask('largest', { id, metric, cat: S.only }), t('nothing'));
+  else if (S.tab === 'results' && looksPath(S.resultsOf, info.platform)) await pathResults(mine);
   else if (S.tab === 'results') { const r = await ask('search', { id, text: S.resultsOf, metric, step: cfg.units === 'decimal' ? 1000 : 1024 }); const more = r.found - r.rows.length; await flat(Promise.resolve(more > 0 ? [...r.rows, { note: t('truncated', num(more)) }] : r.rows), t('nothing'), [el('div', { class: 'sub', textContent: t('found', num(r.found)) })]); } else if (S.tab === 'kinds') {
     const total = value(S.focusInfo) || 1, exts = S.kinds.exts;
     if (!exts.length) return message(t('emptyHere'));
@@ -378,6 +381,13 @@ async function drawLists() {
     frame('flat', flatCols(), [el('div', { class: 'bar-row' }, el('span', { textContent: t('wasted', bytes(S.dupes.reduce((a, g) => a + g.wasted, 0))) }), el('button', { class: 'plain', textContent: t('selectCopies'), onclick: () => { S.sel.clear(); for (const g of S.dupes) for (const f of g.files.slice(1)) S.sel.set(f.id, f); selected(); } }))]);
     fill(items);
   }
+}
+// A path in the search box: where it leads goes first, and below it the folders that start that way.
+async function pathResults(mine) {
+  const text = S.resultsOf, o = await wayTo(text), [r, l] = await Promise.all([ask('reach', o).catch(() => null), ask('suggest', o).catch(() => null)]); if (mine !== listTurn) return;
+  const go = el('button', { class: 'primary', onclick: () => goTo(text, false) }, icon(r?.other ? 'scan' : 'enter'), t(r?.other ? 'goScanIt' : r?.item !== undefined ? 'goFile' : 'goHere')), found = r && !r.missing, rows = (l?.rows ?? []).filter((d) => d.id !== undefined && (d.id !== r?.id || r.item !== undefined));
+  const head = el('div', { class: 'gobar' }, icon(found || rows.length ? 'reveal' : 'warn'), el('span', {}, el('b', { textContent: found ? base(r.other ?? r.later ?? text.trim().replace(/^["']+|["']+$/g, '')) : t(rows.length ? 'goLike' : 'goMissing') }), el('small', { textContent: r?.later ? t('goLater') : r?.other ? t('goOut') : '' })), found && !r.later && go);
+  if (!rows.length) return message('', head); frame('flat', flatCols(), [head]); fill(rows);
 }
 async function findDupes() {
   const mine = S.dupes = 'busy', at = S.focus, turn = S.dupeTurn = {}; lists();
@@ -832,8 +842,10 @@ function contextMenu(e) {
   const list = [...S.sel.values()], d = list[0], one = list.length === 1;
   openMenu(e, [
     ...(one ? [[d.dir ? 'enter' : 'eye', t(d.dir ? 'focus' : 'preview'), () => (d.dir ? focusOn(d.id) : preview(d))], ['open', d.dir ? openIn() : t('open'), () => openItem(d)], ['reveal', t('reveal'), () => reveal(d)], ...(d.dir && !d.link ? [['folderPlus', t('newInside'), () => makeFolder(d.id)]] : [])] : []),
-    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], ...(vaultOk && !S.scanning && list.every((x) => x.dir && x.id > 0) ? [['vault', t('keep'), () => keepItems(list)]] : []), null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf(list)).join('\n'))], ...(list.every((x) => x.dir && x.id > 0) ? keepEntry(list) : []), null, ['trash', t('trash'), () => removeItems(false)], ['erase', t('erase'), () => removeItems(true), 'red']]);
 }
+// While it scans, the folder has to wait: the entry stays, and says so.
+const keepEntry = (list) => (!vaultOk ? [] : S.scanning ? [['vault', el('span', { class: 'two' }, t('keep'), el('small', { textContent: t('keepLater') })), null]] : [['vault', t('keep'), () => keepItems(list)]]);
 // On an empty spot: the folder being looked at.
 function folderMenu(e) {
   const d = S.focusInfo; if (!d || !S.rootPath) return;
@@ -844,7 +856,7 @@ const openIn = () => t({ win32: 'openWin', darwin: 'openMac' }[info.platform] ??
 function placeMenu(e, d) {
   S.sel.clear(); S.cursor = -1; selected();   // nothing else may look like the target
   openMenu(e, [d.id !== S.focus && ['enter', t('focus'), () => focusOn(d.id)], ['open', openIn(), () => openItem({ ...d, dir: true })], ['reveal', t('reveal'), () => reveal(d)],
-    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([d]))[0])], null, ['folderPlus', t(d.id === S.focus ? 'newFolder' : 'newInside'), () => makeFolder(d.id)]].filter((x) => x !== false));
+    ['copy', t('copyPath'), async () => host.call('copy', (await pathsOf([d]))[0])], null, ['folderPlus', t(d.id === S.focus ? 'newFolder' : 'newInside'), () => makeFolder(d.id)], ...(d.id > 0 ? keepEntry([d]) : [])].filter((x) => x !== false));
 }
 const MENU = $('#menu'); MENU.popover = 'manual';
 // The disk being looked at, next to the path, and a menu to go to another one without passing by the start.
@@ -870,7 +882,7 @@ async function diskMenu() {
 function openMenu(e, items) {
   const m = MENU; diskAsk++; tooltip(); if (m.isConnected && m.matches(':popover-open')) m.hidePopover();
   ($('#dialog').open ? $('#dialog') : document.body).append(m); m.showPopover();   // above an open dialog, too
-  m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', onclick: () => { m.hidden = true; i[2](); } }, icon(i[0]), i[1]) : el('hr')))); m.style.left = m.style.top = 0; m.hidden = false;
+  m.replaceChildren(...items.map((i) => (i ? el('button', { role: 'menuitem', class: i[3] ?? '', 'aria-disabled': i[2] ? undefined : 'true', onclick: () => { if (i[2]) { m.hidden = true; i[2](); } } }, icon(i[0]), i[1]) : el('hr')))); m.style.left = m.style.top = 0; m.hidden = false;
   // One corner is always at the cursor. Without room on one side, the menu opens towards the other.
   const w = m.offsetWidth, h = m.offsetHeight, left = e.leftward || e.clientX + w > innerWidth, up = e.clientY + h > innerHeight;
   m.style.left = Math.max(0, left ? e.clientX - w : e.clientX) + 'px'; m.style.top = Math.max(0, up ? e.clientY - h : e.clientY) + 'px';
@@ -1212,7 +1224,9 @@ async function vaultList(note, reopened, glide) {
   const tileMenu = (d) => (e) => { e.preventDefault(); const li = e.currentTarget; openMenu(e, [...(d.missing ? [] : [['open', openIn(), press(li, '.go')], ['scan', t('scanIt'), press(li, '.look')], [d.shown ? 'hidden' : 'eye', t(d.shown ? 'hideOne' : 'showOne'), press(li, '.eye')]]), ['copy', t('copyPath'), () => host.call('copy', d.at)], ...(d.missing ? [] : [null, ['out', t('takeOut'), press(li, '.out')]])]); };
   const asList = cfg.vaultView === 'list';
   const scanIt = (d) => el('button', { class: 'look', title: t('scanIt'), 'aria-label': `${t('scanIt')}: ${d.name}`, onclick: () => visitKept(d) }, icon('scan'), el('span', { textContent: t('scanIt') })), openIt = (d) => small('open', openIn(), act('vault-open', d, ''), { class: 'icon go' });
-  const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : (d.shown ? ' shown' : '') + (asList ? ' counting' : '')), 'data-path': d.path, title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : d.at !== d.to ? '\n' + t('nameNow', base(d.at)) : how.deep && d.findable && !d.missing ? '\n' + t('findableMac') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : (info.platform === 'win32' || how.deep) && d.findable && !asList ? t(how.deep ? 'findableMacShort' : 'findableShort') : asList ? '' : around(d.path) }, asList && !d.missing && el('bdi', { textContent: d.path.slice(0, -d.name.length - 1) }))),
+  // Under the title of its disk, the letter would say it twice.
+  const short = (d, p) => (tabbed && info.platform === 'win32' ? p.replace(/^[a-z]:\\?/i, '') : p);
+  const tile = (d) => el('li', { class: 'tile' + (d.missing ? ' missing' : (d.shown ? ' shown' : '') + (asList ? ' counting' : '')), 'data-path': d.path, title: d.path + (info.platform === 'win32' && d.findable ? '\n' + t('findable') : d.at !== d.to ? '\n' + t('nameNow', base(d.at)) : how.deep && d.findable && !d.missing ? '\n' + t('findableMac') : ''), oncontextmenu: tileMenu(d) }, kept(), el('div', { class: 'what' }, el('b', { textContent: d.name }), el('span', { textContent: d.missing ? t('missing') : (info.platform === 'win32' || how.deep) && d.findable && !asList ? t(how.deep ? 'findableMacShort' : 'findableShort') : asList ? '' : short(d, around(d.path)) }, asList && !d.missing && short(d, d.path.slice(0, -d.name.length - 1)) && el('bdi', { textContent: short(d, d.path.slice(0, -d.name.length - 1)) }))),
     ...(asList && !d.missing ? [el('span', { class: 'cell c-files', textContent: '…' }), el('span', { class: 'cell', textContent: '…' }), el('span', { class: 'cell c-date', textContent: '…' }), el('span', { class: 'state', textContent: t(d.shown ? 'stateShown' : 'stateHidden') })] : []),
     !d.missing && eye(d),
     el('div', { class: 'acts' }, ...(asList && !d.missing ? [scanIt(d), openIt(d)] : []), el('button', { class: 'out', title: t(d.missing ? 'offListDo' : 'takeOut'), 'aria-label': `${t(d.missing ? 'offListDo' : 'takeOut')}: ${d.name}`, onclick: d.missing ? forget(d) : confirmOut(d) }, !d.missing && icon('out'), el('span', { textContent: t(d.missing ? 'offListDo' : 'takeOutShort') })),
@@ -1414,10 +1428,80 @@ function status(ms) {
   s.replaceChildren(...parts);
 }
 function controls() {
-  const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
+  const on = !!S.rootPath; for (const id of ['up', 'disk', 'search', 'scan', 'goto']) $('#' + id).hidden = !on; if (!on) $('#trail').replaceChildren();
   $('#modes').hidden = !on; for (const [id, , art, name, tip] of MODE_BUTTONS) { $('#' + id).replaceChildren(icon(art), el('span', { textContent: t(name) })); $('#' + id).title = t(tip); } modes();
   $('#scan').textContent = t(S.scanning ? 'stop' : 'rescan'); diskButton();
   if (on && !vols.length) ask('volumes').then((l) => { vols = l; diskButton(); modes(); }, () => {});
+}
+// ---------- going to a place by writing it ----------
+// The path at the top turns into a box. What is found goes below: folders of the scan, and folders of the disk outside it.
+// `offer`: what came of Enter when it did not lead to a folder of the scan, with something to do instead.
+let places = [], spot = -1, goTurn = 0, goTimer, suggesting = Promise.resolve(), offer = false;
+const asking = () => $('#path').classList.contains('typing'), SEP = () => (info.platform === 'win32' ? '\\' : '/'), ended = (p) => (p.endsWith(SEP()) ? p : p + SEP());
+const wayTo = async (text) => ({ text, focus: S.focus, omit: await host.call('vault-omit') });
+function openGo() {
+  if (!S.rootPath || $('#dialog').open) return; const box = $('#typed'); MENU.hidden = true; if (asking()) return box.select();
+  $('#bar').classList.add('asking'); $('#path').classList.add('typing'); box.hidden = false; box.value = ended((S.trail ?? [{ name: S.rootPath }]).map((p, i) => (i ? p.name : bare(p.name))).join(SEP()).replace(/\/{2,}/g, '/')); box.focus(); box.select(); suggestNow();
+}
+function closeGo(back) {
+  if (!asking()) return; goTurn++; clearTimeout(goTimer); places = []; spot = -1; offer = false; $('#path').classList.remove('typing'); $('#bar').classList.remove('asking'); $('#typed').hidden = true; $('#places').hidden = true; fold(); if (back) vlist?.box.isConnected && !S.check ? vlist.box.focus() : $('#goto').focus();
+}
+const suggestNow = () => (suggesting = findPlaces());
+async function findPlaces() {
+  const mine = ++goTurn, text = $('#typed').value; offer = false;
+  const r = text.trim() ? await wayTo(text).then((o) => ask('suggest', o)).catch(() => null) : null; if (mine !== goTurn || !asking()) return;
+  places = r?.rows ?? []; const any = looksPath(text, info.platform); spot = !any && places.length ? 0 : -1;   // with only a name, Enter takes the first
+  drawPlaces(places.map((d) => [d.id === undefined ? 'disk' : 'reveal', d.name, any ? '' : parentOf(d.path), d.id === undefined ? t('goOutside') : d.files ? show(value(d)) : d.dirs ? t('goNoFiles') : t('goEmpty')]), r?.more ? t('truncated', num(r.more)) : places.length ? null : text.trim() && !any ? t('goNone') : '');
+}
+const parentOf = (p) => p.slice(0, Math.max(p.lastIndexOf(SEP()), p.indexOf(SEP()) + 1));
+// rows: [drawing, name, where it is, what it weighs]. Without rows nor a note there is nothing to show.
+function drawPlaces(rows, note, head) {
+  const box = $('#places'), r = $('#path').getBoundingClientRect(), wide = Math.min(innerWidth - 20, Math.max(r.width, 360));
+  box.hidden = !rows.length && !note && !head; $('#typed').setAttribute('aria-expanded', String(!box.hidden)); box.style.width = wide + 'px'; box.style.left = Math.max(10, Math.min(r.left, innerWidth - wide - 10)) + 'px'; box.style.top = r.bottom + 7 + 'px';
+  box.replaceChildren(...[head && el('p', { class: 'said', role: 'status' }, icon(head[0]), el('span', {}, el('b', { textContent: head[1] }), head[2] && el('bdi', { textContent: head[2] }))),
+    ...rows.map(([art, name, where, what], i) => el('button', { id: 'place' + i, role: 'option', tabIndex: -1, 'aria-selected': 'false', onclick: () => takePlace(i), onmousemove: () => { if (spot !== i) lightPlace(i); } }, icon(art), el('span', { class: 'nm' }, el('b', { textContent: name }), where && el('bdi', { textContent: where })), what && el('small', { textContent: what }))),
+    note && el('p', { class: 'more', textContent: note }), !head && rows.length > 0 && el('p', { class: 'keys', 'aria-hidden': 'true' }, el('kbd', { textContent: 'Tab' }), t('goTab'), el('kbd', { textContent: '↵' }), t('goEnter'))].filter(Boolean));
+  lightPlace(spot);
+}
+function lightPlace(i) { spot = i; const list = [...$('#places').querySelectorAll('button')]; list.forEach((b, k) => b.setAttribute('aria-selected', String(k === i))); list[i]?.scrollIntoView({ block: 'nearest' }); if (list[i]) $('#typed').setAttribute('aria-activedescendant', list[i].id); else $('#typed').removeAttribute('aria-activedescendant'); }
+function takePlace(i) { const d = places[i]; if (!d) return; if (d.act) return d.act(); if (d.id === undefined) return goTo(d.path); closeGo(true); enterPlace({ id: d.id }); }
+function enterPlace({ id, item }) { closeCheck(); if (item !== undefined) return showMade(id, item); if (id !== S.focus) return focusOn(id); if (S.tab === 'results') { S.tab = 'folders'; $('#search').value = ''; tabs(); } refresh(false); }
+// Takes the window to what was written, or says why not. `box`: it was written in the path, and the answer goes below it.
+async function goTo(text, box = true) {
+  if (!text.trim()) return closeGo(true); if (S.deleting) return toast(t('deleteFirst'));
+  const token = S.token, mine = ++goTurn, slow = setTimeout(() => { if (box && mine === goTurn) { places = []; drawPlaces([], null, ['scan', t('goLooking')]); } }, 350);
+  const r = await wayTo(text).then((o) => ask('reach', { ...o, go: true, exclude: cfg.exclude, threads: cfg.threads })).catch(() => null).finally(() => clearTimeout(slow));
+  if (token !== S.token || mine !== goTurn) return; if (!r) return box ? closeGo(true) : undefined;
+  if (r.root) { S.root = r.root; S.dupes = null; status(); }
+  if (r.id !== undefined) { if (box) closeGo(true); return enterPlace(r); }
+  // Written from a visit, it may be in the scan that waits behind it.
+  if (r.other && visit?.from && inRoot(visit.from.root, r.other)) { closeGo(); await leaveVisit(); return S.rootPath ? goTo(r.other, box) : undefined; }
+  if (!box) openGo(); if (!asking()) return; if (!box) { $('#typed').value = text; goTurn++; } offer = true;
+  const near = r.near && { name: base(r.near.path), path: r.near.path, act: () => (r.near.id === undefined ? goTo(r.near.path) : (closeGo(true), enterPlace({ id: r.near.id }))) };
+  places = r.other ? [{ act: () => { closeGo(); scanOther(r.other); } }] : near ? [near] : []; spot = places.length - 1;
+  if (r.later) return drawPlaces([], null, ['clock', t('goLater'), r.later]);
+  if (r.other) return drawPlaces([['scan', t('goScan', base(r.other)), '', '']], null, ['info', t('goOut'), r.other]);
+  drawPlaces(near ? [['reveal', t('goNear', near.name), near.path, '']] : [], null, ['warn', t('goMissing'), r.missing]);
+}
+const inRoot = (root, p) => { const f = (x) => (info.platform === 'linux' ? x : x.toLowerCase()), a = f(ended(root)), b = f(ended(p)); return b.startsWith(a); };
+// A whole disk takes the place of this scan, as from the menu of disks. A folder is a visit: one click comes back.
+function scanOther(p) { if (vols.some((v) => bare(v.path) === bare(p))) return start(p); visitKept({ name: base(p), at: p, plain: true }); }
+{ const box = $('#typed');
+  $('#goto').onclick = openGo; box.oninput = () => { goTurn++; places = []; offer = false; lightPlace(-1);   // what is below was for other words: Enter must not take it
+    clearTimeout(goTimer); goTimer = setTimeout(suggestNow, 70); };
+  box.onblur = () => { if (document.hasFocus()) closeGo(); };   // going to another window to copy a path leaves it open
+  $('#places').onmousedown = (e) => e.preventDefault();   // the box keeps the focus
+  addEventListener('resize', () => closeGo());
+  box.onkeydown = async (e) => {
+    if (e.isComposing) return; const k = e.key, n = places.length;
+    if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeGo(true); }
+    if ((k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) { e.preventDefault(); e.stopPropagation(); if (n) lightPlace(k === 'ArrowDown' ? (spot + 1) % n : (spot <= 0 ? n : spot) - 1); return; }
+    if (k === 'Tab' && !e.shiftKey) { e.preventDefault(); if (offer) return; const text = box.value; clearTimeout(goTimer); if (goTimer) { goTimer = 0; await suggestNow(); } else await suggesting; const d = places[Math.max(spot, 0)]; if (!d || box.value !== text || !asking()) return; box.value = ended(d.path); box.scrollLeft = box.scrollWidth; return suggestNow(); }
+    if (k !== 'Enter' || e.repeat) return; e.preventDefault(); e.stopPropagation();
+    if (spot >= 0) return takePlace(spot); const text = box.value; clearTimeout(goTimer);
+    if (!looksPath(text, info.platform)) { await suggestNow(); if (box.value !== text || !asking()) return; if (places.length) return takePlace(0); }   // only a name: the likeliest
+    goTo(text);
+  };
 }
 // What was selected in another list is out of sight: it must not go with what is deleted next.
 function unselect() { if (S.sel.size) { S.sel.clear(); S.anchor = -1; selected(); } }
@@ -1453,7 +1537,7 @@ async function speak() {
 function applyConfig(animate = true) {
   setup(cfg, info.locale); charts.readTheme(); document.documentElement.style.setProperty('--lights', charts.backdrop());
   document.body.classList.toggle('mac', info.platform === 'darwin'); document.documentElement.style.setProperty('--split', cfg.split * 100 + '%');
-  $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
+  $('#bin').title = $('#bin').ariaLabel = t('binTitle'); $('#newfolder').title = $('#newfolder').ariaLabel = t('newFolder'); $('#goto').title = t('goTip'); $('#goto').ariaLabel = t('goTo'); $('#goto span').textContent = t('goTo'); $('#typed').ariaLabel = t('goTip'); $('#typed').placeholder = t('goHint'); $('#places').ariaLabel = t('goTo'); $('#start h1').textContent = t('startTitle'); $('#start p').textContent = t('startText'); $('#pick').textContent = t('pick'); $('#dropzone').textContent = t('drop'); $('#search').placeholder = t('search'); $('#search').ariaLabel = t('search');
   for (const [id, i, k] of [['up', 'up', 'up'], ['vault', 'vault', 'vault'], ['more', 'more', 'more'], ['gear', 'gear', 'settings']]) { $('#' + id).replaceChildren(icon(i), ...(id === 'vault' ? [el('span', { textContent: t('vaultShort') })] : [])); $('#' + id).title = $('#' + id).ariaLabel = t(k); }
   windowButtons(); $('#home').title = $('#home').ariaLabel = t('home'); if (vaultOk) host.call('vault').then((v) => visible(v.shown));
   $('#viewtabs').ariaLabel = t('viewsLabel'); $('#grip').ariaLabel = t('grip');
@@ -1467,13 +1551,14 @@ function applyConfig(animate = true) {
   if (animate || !vols.length) return goHome();
   drawRecent(); return drawDisks(vols);
 }
-$('#newfolder').append(icon('folderPlus')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#bin').append(icon('trash')); $('#bin').onclick = openTrash; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pin').onclick = pin; $('#full').onclick = () => host.call('full'); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
+$('#newfolder').append(icon('folderPlus')); $('#goto').append(icon('enter'), el('span')); $('#newfolder').onclick = () => makeFolder(S.focus); $('#home').onclick = goHome; $('#disk').onmousedown = () => { diskWasOpen = !$('#menu').hidden; }; $('#disk').onclick = (e) => { if (!e.detail || !diskWasOpen) diskMenu(); diskWasOpen = false; }; $('#bin').append(icon('trash')); $('#bin').onclick = openTrash; $('#vault').onclick = () => openVault(); $('#vault').oncontextmenu = (e) => { e.preventDefault(); openMenu(e, [['unlocked', t('openIt'), () => openVault()], ['hidden', t('hideAll'), hideAll]]); }; $('#up').onclick = () => S.parent >= 0 && focusOn(S.parent); $('#gear').onclick = () => settingsDialog(); $('#pin').onclick = pin; $('#full').onclick = () => host.call('full'); $('#pick').onclick = async () => { const p = await host.call('pick'); if (p) start(p); };
 for (const [id, view] of MODE_BUTTONS) $('#' + id).onclick = () => showAs(view);
 $('#scan').onclick = () => (S.scanning ? ask('stop') : start(S.rootPath));
-$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...($('#full').offsetParent ? [] : [info.canPin && ['pin', t(info.pinned ? 'unpin' : 'keyPin'), pin], [info.full ? 'leave' : 'full', t(info.full ? 'fullOff' : 'keyFull'), () => host.call('full')]].filter(Boolean)), ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
+$('#more').onclick = () => { const r = $('#more').getBoundingClientRect(); openMenu({ clientX: r.right, clientY: r.bottom + 6, leftward: true }, [['window', t('newWindow'), () => host.call('new-window')], ['reveal', t('pick'), $('#pick').onclick], ...(S.rootPath ? [['enter', t('goTo'), openGo]] : []), ...($('#full').offsetParent ? [] : [info.canPin && ['pin', t(info.pinned ? 'unpin' : 'keyPin'), pin], [info.full ? 'leave' : 'full', t(info.full ? 'fullOff' : 'keyFull'), () => host.call('full')]].filter(Boolean)), ...(S.rootPath && !S.scanning ? [null, ['save', t('exportCsv'), () => exportCsv(false)], ['save', t('exportAll'), () => exportCsv(true)], ['save', t('exportPng'), exportPng]] : [])]); };
 // From the search box to the first thing found, for the keyboard.
-async function toResults() {
+async function toResults(enter) {
   const box = $('#search'), text = box.value; if (!text.trim()) return;
+  if (enter && looksPath(text, info.platform)) { clearTimeout(typing); return goTo(text, false); }
   clearTimeout(typing); if (S.tab !== 'results' || S.resultsOf !== text || S.check) query(text);
   for (let last; last !== listing;) await (last = listing).catch(() => {});   // it may be drawn again meanwhile, and these rows be old
   if (document.activeElement !== box || box.value !== text || S.resultsOf !== text || S.tab !== 'results') return;
@@ -1494,6 +1579,7 @@ addEventListener('keydown', async (e) => {
   if (ctrl && e.shiftKey && k.toLowerCase() === 't') { e.preventDefault(); return e.repeat ? undefined : pin(); }
   if (k === 'F1') { e.preventDefault(); return settingsDialog(true); }
   if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { e.preventDefault(); return diskMenu(); }
+  if (ctrl && !e.shiftKey && !e.altKey && k.toLowerCase() === 'g') { e.preventDefault(); return e.repeat ? undefined : openGo(); }
   if (ctrl && k === ',') { e.preventDefault(); return settingsDialog(); }
   if (k === 'Escape' && info.full && !S.scanning && !S.sel.size && !S.check && !/INPUT|SELECT/.test(e.target.tagName) && $('#menu').hidden) return host.call('full');
   if (ctrl && k.toLowerCase() === 'f' && !(e.ctrlKey && e.metaKey)) { if (S.rootPath) $('#search').focus(); return e.preventDefault(); }
@@ -1501,7 +1587,7 @@ addEventListener('keydown', async (e) => {
   if (ctrl && k.toLowerCase() === 'b' && vaultOk) { e.preventDefault(); return openVault(); }
   if (ctrl && e.shiftKey && k.toLowerCase() === 'n') { e.preventDefault(); if (S.rootPath && !e.repeat) makeFolder(S.focus); return; }
   if (ctrl && k.toLowerCase() === 'n') return host.call('new-window'); if (ctrl && k.toLowerCase() === 'o') return $('#pick').onclick();
-  if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } else if ((k === 'Enter' || k === 'ArrowDown') && e.target.id === 'search' && !e.isComposing) { e.preventDefault(); if (!e.repeat) toResults(); } return; }
+  if (/INPUT|SELECT/.test(e.target.tagName)) { if (k === 'Escape' && e.target.id === 'search') { e.target.value = ''; e.target.oninput({ target: e.target }); e.target.blur(); } else if ((k === 'Enter' || k === 'ArrowDown') && e.target.id === 'search' && !e.isComposing) { e.preventDefault(); if (!e.repeat) toResults(k === 'Enter'); } return; }
   if (!S.rootPath) return;
   if (e.altKey && !ctrl && k === 'Home') { e.preventDefault(); return goHome(); }
   if (e.altKey && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight')) { e.preventDefault(); return travel(k === 'ArrowLeft'); }

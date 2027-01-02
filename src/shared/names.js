@@ -2,6 +2,9 @@
 // same name, and may give either. On Linux every difference counts.
 export const fold = (s, platform) => (platform === 'linux' ? s : platform === 'darwin' ? s.normalize().toLowerCase() : s.toLowerCase());
 
+// Whether what was written is a place on the disk and not a name. No name has these characters.
+export const looksPath = (s, platform) => (platform === 'win32' ? /[\\/]|^["']*[a-z]:/i : /\//).test(s);
+
 // Why a name cannot be used for a new folder: 'empty', 'dots', 'chars', 'reserved', 'end' or 'long'. Null if it can.
 export function badName(name, platform) {
   if (!name.trim()) return 'empty';

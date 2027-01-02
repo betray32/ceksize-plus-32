@@ -27,6 +27,7 @@ Colour them by file type or by age. Double-click a folder to go in and press Bac
 - **Deletes with care.** Files go to the trash unless you ask otherwise, totals update at once, and system folders are refused.
 - **Searches** with `*.mp4`, `>500mb`, `<2gb`, `IMG*.jpg`, `"exact words"`, plain words with or without accents, or any mix of them. Enter goes to the first result.
 - **Keeps a secret vault.** Folders you put in it disappear from Explorer, Finder or Files, from Windows Search and from CekSize+ until you open it, with a password if you want one.
+- **Takes you to any folder.** Click *Go to a folder*, or press Ctrl+G, and write or paste its path, or only its name. Empty folders and folders made after the scan are found too. The search box takes paths as well.
 - **Previews** images, video, audio and text with the space bar.
 - **Exports** to CSV, or saves the diagram as a PNG.
 - **Shows size and size on disk**, so compressed and cloud-only files make sense.
@@ -71,6 +72,7 @@ Measured on one 16-thread Windows 11 PC. Try yours with `npm run bench -- "C:\so
 | Arrows, Enter | Move, expand, go in |
 | Backspace or Alt+Up, Alt+Home | Up one folder, back to the start |
 | Ctrl+L | Change disk |
+| Ctrl+G | Go to a folder by its path or its name |
 | Alt+Left, Alt+Right, or the side buttons of the mouse | Back and forward between folders |
 | 1 to 6, Ctrl+1 to 6 | Change the diagram, change the list |
 | Ctrl+D | Always open with this diagram |

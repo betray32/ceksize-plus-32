@@ -11,6 +11,7 @@ import { duplicates } from './duplicates.js';
 import { checkup } from './checkup.js';
 import { volumes, watchDisks } from './volumes.js';
 import { bins, list as listTrash } from './trash.js';
+import { suggest, reach, under } from './places.js';
 import { fullAccess, guarded } from './mac-guard.js';
 
 let store = null, aside = null, running = null, sizing = null, made = [], later = [], dupes = null, port;
@@ -103,6 +104,13 @@ const methods = {
     const s = need(); if (running) { later.push(o); return { later: true }; }
     const changed = await amend(s, o); while (focus > 0 && !s.live(focus)) focus = s.parent[focus];
     return { changed, focus, root: totals(s) };
+  },
+  suggest: (o) => suggest(need(), o),
+  // Where what was written is. `go`: a folder that is new since the scan is read and put in it. During a scan it says so instead: it may still come.
+  async reach({ go, threads, exclude, ...o }) {
+    const s = need(), r = await reach(s, { ...o, go }); if (!r?.fresh) return running && r?.other && under(s.path(0), r.other) ? { later: r.other } : r; if (running) return { later: r.fresh }; if (!go) return r;
+    const changed = await amend(s, { shown: [r.top], omit: o.omit, exclude, threads }), now = await reach(s, { ...o, go, text: r.fresh });
+    return now.fresh ? { other: now.fresh } : { ...now, root: totals(s), changed };   // left out of the scan by the settings
   },
   rows: ({ id, ...o }) => queries.rows(at(id), id, o),
   describe: ({ id }) => queries.describe(at(id), id),
